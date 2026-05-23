@@ -6,8 +6,8 @@
  * Do not put secrets or API keys here — use process.env exclusively for those.
  */
 
-export const APP_NAME = "VoiceForge Studio";
-export const APP_TAGLINE = "From topic to broadcast voiceover — in one app.";
+export const APP_NAME = "News Srshti";
+export const APP_TAGLINE = "Where every story comes into being.";
 
 export const SUPPORTED_AUDIO_FORMATS = [
   "audio/mp3",
