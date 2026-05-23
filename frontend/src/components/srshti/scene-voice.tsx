@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { LanguageSelector } from "@/components/voice/language-selector";
 import { VoiceProfileGrid } from "@/components/voice/voice-profile-grid";
+import { CinematicLoader } from "./cinematic-loader";
 import {
   generateSpeech,
   getVoices,
@@ -187,6 +188,18 @@ export function SceneVoice() {
           onChange={setSelectedProfile}
         />
       </section>
+
+      {generating && (
+        <CinematicLoader
+          stages={[
+            "Routing to broadcast engine",
+            "Generating voice",
+            "Cloning the anchor",
+            "Encoding broadcast",
+          ]}
+          intervalMs={8000}
+        />
+      )}
 
       <div className="flex justify-end pt-4">
         <Button

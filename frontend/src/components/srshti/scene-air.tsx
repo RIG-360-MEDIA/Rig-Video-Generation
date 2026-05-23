@@ -9,7 +9,7 @@
 import { useEffect } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AudioResult } from "@/components/voice/audio-result";
+import { AudioStage } from "./audio-stage";
 import { useAirResult } from "@/lib/air-result-store";
 import { useStudio } from "@/lib/studio-state";
 
@@ -48,7 +48,7 @@ export function SceneAir() {
         </p>
       </header>
 
-      <AudioResult result={result} />
+      <AudioStage result={result} />
 
       <div className="flex justify-end pt-2">
         <Button
