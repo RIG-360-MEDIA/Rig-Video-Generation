@@ -1,248 +1,105 @@
 "use client";
 
-import { useState } from "react";
-import type {
-  UserSubmission,
-  QASession,
-  QASessionSummary,
-  GeneratedScript,
-  ScriptPreferences,
-} from "@/types";
-import type { ApiResponse, GenerateScriptResponse } from "@/types";
+/**
+ * News Srshti — Studio.
+ * Single primary route. Renders the SceneStage with three scenes:
+ *   Compose → Voice → Air.
+ *
+ * Scene + drawer state lives in studio-state (zustand). This page wires
+ * the URL search params to the store, so any state (?scene=voice,
+ * ?panel=engines, etc.) is shareable.
+ */
+
+import { Suspense, useEffect } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
+
+import { SceneStage } from "@/components/srshti/scene-stage";
+import { SceneCompose } from "@/components/srshti/scene-compose";
+import { SceneVoice } from "@/components/srshti/scene-voice";
+import { SceneAir } from "@/components/srshti/scene-air";
 import {
-  StepIndicator,
-  InputStep,
-  QAStep,
-  ScriptStep,
-  NewsForgeCard,
-} from "@/components/newsforge";
+  useStudio,
+  type Scene,
+  type Panel,
+} from "@/lib/studio-state";
 
-// ─── Step type ────────────────────────────────────────────────────────────────
+const VALID_SCENES: Scene[] = ["compose", "voice", "air"];
+const VALID_PANELS: Panel[] = ["voices", "engines", "history"];
 
-type ActiveStep = 1 | 2 | 3;
+function StudioInner() {
+  const params = useSearchParams();
+  const router = useRouter();
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+  const scene = useStudio((s) => s.scene);
+  const drawerOpen = useStudio((s) => s.drawerOpen);
+  const panel = useStudio((s) => s.panel);
+  const setScene = useStudio((s) => s.setScene);
+  const openPanel = useStudio((s) => s.openPanel);
+  const closeDrawer = useStudio((s) => s.closeDrawer);
+  const toggleDrawer = useStudio((s) => s.toggleDrawer);
 
-export default function Home() {
-  // ── Step 1 state ────────────────────────────────────────────────────────
-  const [activeStep, setActiveStep] = useState<ActiveStep>(1);
-  const [submission, setSubmission] = useState<UserSubmission | null>(null);
-  const [qaSession, setQaSession] = useState<QASession | null>(null);
-  const [qaCompleteness, setQaCompleteness] = useState<QASessionSummary | null>(null);
-  const [topLevelError, setTopLevelError] = useState<string | null>(null);
+  // URL → state (one-way, on URL change)
+  useEffect(() => {
+    const urlScene = params.get("scene") as Scene | null;
+    const urlPanel = params.get("panel") as Panel | null;
 
-  // ── Step 2 / 3 shared state ──────────────────────────────────────────────
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [generationError, setGenerationError] = useState<string | null>(null);
-
-  // ── Step 3 state ────────────────────────────────────────────────────────
-  const [generatedScript, setGeneratedScript] = useState<GeneratedScript | null>(null);
-  const [contentWarning, setContentWarning] = useState<string | null>(null);
-
-  // ── Derived: approximate completeness score from QASessionSummary ───────
-  const qaCompletenessScore = qaCompleteness?.hasMinimumInfo ? 70 : 35;
-
-  // ── Step 1 → 2 handler ──────────────────────────────────────────────────
-  function handleInputSuccess(
-    session: QASession,
-    completeness: QASessionSummary,
-    sub: UserSubmission
-  ) {
-    setSubmission(sub);
-    setQaSession(session);
-    setQaCompleteness(completeness);
-    setTopLevelError(null);
-    setGenerationError(null);
-    setActiveStep(2);
-  }
-
-  // ── Step 2 → 3 handler: calls /api/generate-script ──────────────────────
-  async function handleGenerateScript(
-    updatedSubmission: UserSubmission,
-    _finalSession: QASession
-  ): Promise<void> {
-    if (isGenerating) return;
-
-    setIsGenerating(true);
-    setGenerationError(null);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 115000);
-
-    try {
-      const response = await fetch("/api/generate-script", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ submission: updatedSubmission }),
-        signal: controller.signal,
-      });
-
-      const data = (await response.json()) as ApiResponse<GenerateScriptResponse>;
-
-      if (!response.ok) {
-        const status = response.status;
-        // Prefer the actual error message from the API — it describes the real cause.
-        const apiMessage = data.error?.message;
-        let message = apiMessage ?? "Script generation failed. Please try again.";
-        if (status === 429) {
-          message =
-            "NewsForge is busy right now. Please wait a moment and try again.";
-        } else if (status === 500 && !apiMessage) {
-          message =
-            "Our AI encountered an issue. Both providers are currently unavailable. Please try again in a few seconds.";
-        } else if (status === 422 && !apiMessage) {
-          message =
-            "Script generation failed. Both AI providers are currently unavailable. Please try again in a few seconds.";
-        }
-        setGenerationError(message);
-        setIsGenerating(false);
-        return;
-      }
-
-      if (!data.success || !data.data?.script) {
-        setGenerationError(
-          "The script could not be generated. Please try again."
-        );
-        setIsGenerating(false);
-        return;
-      }
-
-      setGeneratedScript(data.data.script);
-      setContentWarning(data.data.contentSufficiency?.warningMessage ?? null);
-      setActiveStep(3);
-      setIsGenerating(false);
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        setGenerationError(
-          "This is taking longer than expected. Please try again."
-        );
-      } else {
-        setGenerationError(
-          "Connection lost. Please check your internet connection and try again."
-        );
-      }
-      setIsGenerating(false);
-    } finally {
-      clearTimeout(timeoutId);
+    if (urlScene && VALID_SCENES.includes(urlScene) && urlScene !== scene) {
+      setScene(urlScene);
     }
-  }
+    if (urlPanel && VALID_PANELS.includes(urlPanel)) {
+      openPanel(urlPanel);
+    } else if (!urlPanel && drawerOpen) {
+      closeDrawer();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
 
-  // ── Step 3 regenerate handler ────────────────────────────────────────────
-  async function handleRegenerate(
-    updatedPreferences: ScriptPreferences
-  ): Promise<void> {
-    if (!submission) return;
-    if (isGenerating) return;
+  // State → URL (one-way, on state change)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
 
-    setIsGenerating(true);
-    setGenerationError(null);
+    const q = new URLSearchParams();
+    if (scene !== "compose") q.set("scene", scene);
+    if (drawerOpen && panel) q.set("panel", panel);
 
-    const updatedSubmission: UserSubmission = {
-      ...submission,
-      preferences: updatedPreferences,
-      submittedAt: new Date().toISOString(),
+    const qs = q.toString();
+    const target = qs ? `/?${qs}` : "/";
+    const current = window.location.pathname + window.location.search;
+    const desired = qs ? `/?${qs}` : "/";
+    if (current !== desired) {
+      router.replace(target, { scroll: false });
+    }
+  }, [scene, drawerOpen, panel, router]);
+
+  // Keyboard shortcut: ? toggles the drawer (works anywhere except inputs)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "TEXTAREA" || tag === "INPUT") return;
+      if (e.key === "?" || (e.key === "," && (e.metaKey || e.ctrlKey))) {
+        e.preventDefault();
+        toggleDrawer();
+      }
     };
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 115000);
-
-    try {
-      const response = await fetch("/api/generate-script", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ submission: updatedSubmission }),
-        signal: controller.signal,
-      });
-
-      const data = (await response.json()) as ApiResponse<GenerateScriptResponse>;
-
-      if (!response.ok) {
-        const apiMessage = data.error?.message;
-        setGenerationError(apiMessage ?? "Regeneration failed. Please try again.");
-        setIsGenerating(false);
-        return;
-      }
-
-      if (!data.success || !data.data?.script) {
-        setGenerationError("Could not regenerate script. Please try again.");
-        setIsGenerating(false);
-        return;
-      }
-
-      setGeneratedScript(data.data.script);
-      setIsGenerating(false);
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        setGenerationError(
-          "This is taking longer than expected. Please try again."
-        );
-      } else {
-        setGenerationError(
-          "Connection lost during regeneration. Please try again."
-        );
-      }
-      setIsGenerating(false);
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  }
-
-  // ── Reset to Step 1 ──────────────────────────────────────────────────────
-  function handleStartOver(): void {
-    setActiveStep(1);
-    setSubmission(null);
-    setQaSession(null);
-    setQaCompleteness(null);
-    setTopLevelError(null);
-    setIsGenerating(false);
-    setGenerationError(null);
-    setGeneratedScript(null);
-    setContentWarning(null);
-  }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleDrawer]);
 
   return (
-    <div className="w-full">
-      {/* Step progress indicator */}
-      <div className="mb-8">
-        <StepIndicator currentStep={activeStep} />
-      </div>
+    <SceneStage
+      scenes={[
+        { id: "compose", node: <SceneCompose /> },
+        { id: "voice", node: <SceneVoice /> },
+        { id: "air", node: <SceneAir /> },
+      ]}
+    />
+  );
+}
 
-      {/* Step 1 — Input collection */}
-      {activeStep === 1 && (
-        <NewsForgeCard>
-          <InputStep
-            onSubmitSuccess={handleInputSuccess}
-            isLoading={false}
-            error={topLevelError}
-          />
-        </NewsForgeCard>
-      )}
-
-      {/* Step 2 — Q&A Interview */}
-      {activeStep === 2 && qaSession && submission && (
-        <QAStep
-          session={qaSession}
-          completenessScore={qaCompletenessScore}
-          userSubmission={submission}
-          onGenerateScript={handleGenerateScript}
-          onStartOver={handleStartOver}
-          isGenerating={isGenerating}
-          error={generationError}
-        />
-      )}
-
-      {/* Step 3 — Script display */}
-      {activeStep === 3 && generatedScript && submission && (
-        <ScriptStep
-          script={generatedScript}
-          userSubmission={submission}
-          onRegenerate={handleRegenerate}
-          onStartOver={handleStartOver}
-          onUpdateScript={setGeneratedScript}
-          isRegenerating={isGenerating}
-          contentWarning={contentWarning}
-        />
-      )}
-    </div>
+export default function Studio() {
+  return (
+    <Suspense fallback={null}>
+      <StudioInner />
+    </Suspense>
   );
 }
