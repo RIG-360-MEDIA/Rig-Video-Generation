@@ -3,8 +3,11 @@
  * All screens import from "@/components/newsforge" — never from individual files.
  */
 
-export { NewsForgeHeader }   from "./newsforge-header";
-export { StepIndicator }     from "./step-indicator";
+// Retired in the News Srshti revamp:
+//   - NewsForgeHeader → replaced by srshti/top-bar
+//   - NewsForgeFooter → no footer in the cinematic shell
+//   - StepIndicator   → replaced by srshti/progress-rail
+
 export { NewsForgeCard }     from "./newsforge-card";
 export { CategoryBadge }     from "./category-badge";
 export { ScriptSegmentCard } from "./script-segment-card";
@@ -13,7 +16,6 @@ export { ScriptMetaBar }     from "./script-meta-bar";
 export { QAQuestionCard }    from "./qa-question-card";
 export { QAProgressBar }     from "./qa-progress-bar";
 export { ExportBar }         from "./export-bar";
-export { NewsForgeFooter }   from "./newsforge-footer";
 export { ErrorDisplay }      from "./error-display";
 export { ErrorBoundary }     from "./error-boundary";
 export { InputStep }         from "./input-step";
