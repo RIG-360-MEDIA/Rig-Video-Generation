@@ -1,0 +1,62 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# VoiceForge Studio — git ignore
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Environment & secrets
+**/.env
+**/.env.local
+**/.env.production
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.vercel/
+frontend/tsconfig.tsbuildinfo
+frontend/playwright-report/
+frontend/test-results/
+**/npm-debug.log*
+**/yarn-debug.log*
+**/yarn-error.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+
+# ML model caches (XTTS v2 ~2 GB)
+*.pth
+*.pt
+*.onnx
+backend/models/
+
+# Generated audio
+backend/output/*.wav
+backend/output/*.mp3
+backend/output/*.flac
+
+# Reference audio (large binary — track via LFS if needed)
+backend/reference_audio/*.wav
+backend/reference_audio/*.mp3
+
+# Validation artifacts
+validation_logs/
+VALIDATION_REPORT.md.bak
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS junk
+.DS_Store
+Thumbs.db

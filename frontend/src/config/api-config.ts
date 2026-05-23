@@ -1,0 +1,62 @@
+/**
+ * api-config.ts
+ *
+ * Single source of truth for all AI provider model names, endpoints,
+ * and generation parameters. No logic lives here — only constants.
+ *
+ * To change a model or tweak a generation parameter, update it here.
+ * Every service that imports this file will pick up the change automatically.
+ */
+
+export const API_CONFIG = {
+  gemini: {
+    /** Primary model — higher quality but only 20 RPD on free tier. */
+    model: "gemini-2.5-flash",
+    /**
+     * Fallback model when the primary hits its quota (429).
+     * gemini-2.5-flash-lite is the lightweight 2.5-family model —
+     * available on v1beta (gemini-1.5-flash was removed from v1beta → 404).
+     */
+    fallbackModel: "gemini-2.5-flash-lite",
+    maxTokens: 8192,
+    temperature: 0.3,
+  },
+  groq: {
+    scriptModel: "llama-3.3-70b-versatile",
+    whisperModel: "whisper-large-v3",
+    maxTokens: 4096,
+    temperature: 0.4,
+  },
+  /**
+   * Cerebras — free tier with ~1M tokens/day, OpenAI-compatible API.
+   * Requires CEREBRAS_API_KEY in .env.local (free at cerebras.ai).
+   * Used as FALLBACK 2 (after Groq) — independent quota from all other providers.
+   */
+  cerebras: {
+    baseURL: "https://api.cerebras.ai/v1",
+    model: "llama-3.3-70b",
+    maxTokens: 4096,
+    temperature: 0.4,
+  },
+  openrouter: {
+    baseURL: "https://openrouter.ai/api/v1",
+    /**
+     * Kept for single-reference backwards compat. The call functions use
+     * fallbackModels array to cascade through multiple models automatically.
+     */
+    fallbackModel: "meta-llama/llama-3.3-70b-instruct:free",
+    /**
+     * Ordered list of free OpenRouter models tried in sequence.
+     * Four independent upstream providers — Meta, Google (×2), NVIDIA.
+     * If one upstream is 429, the next fires automatically.
+     */
+    fallbackModels: [
+      "meta-llama/llama-3.3-70b-instruct:free",
+      "google/gemma-4-31b-it:free",
+      "google/gemma-4-26b-a4b-it:free",
+      "nvidia/nemotron-3-super-120b-a12b:free",
+    ] as const,
+    maxTokens: 4096,
+    temperature: 0.4,
+  },
+} as const;

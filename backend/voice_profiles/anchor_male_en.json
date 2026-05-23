@@ -1,0 +1,15 @@
+{
+  "profile_id": "anchor_male_en",
+  "display_name": "Male News Anchor — English",
+  "language": "en",
+  "gender": "male",
+  "engine_preference": ["fish_s2_pro_v2", "xtts_v2", "edge_tts"],
+  "seed": 137,
+  "reference_audio_filename": "anchor_male_en_reference.wav",
+  "speaking_rate": 1.0,
+  "style": "professional_news",
+  "description": "Professional male news anchor voice for English broadcast content",
+  "phase_available": 1,
+  "cloning_enabled": true,
+  "notes": "Reference audio must be 10–60 seconds of clean speech, no background noise, broadcast quality; 15–30 seconds is ideal"
+}
