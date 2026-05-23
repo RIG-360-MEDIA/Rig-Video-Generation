@@ -41,30 +41,42 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
-  /* ── NewsForge brand tokens ── */
+  /* ── Srshti palette (new — cinematic broadcast control room) ── */
+  --srshti-stage:       #050507;
+  --srshti-charcoal:    #0f0f12;
+  --srshti-steel:       #1a1a1f;
+  --srshti-signal:      #dc2626;
+  --srshti-signal-glow: #ff3838;
+  --srshti-bone:        #f5f1e8;
+  --srshti-pearl:       #e8e8ec;
+  --srshti-ash:         #6b6b70;
+  --srshti-live:        #4ade80;
+  --srshti-warning:     #f59e0b;
+
+  /* ── NewsForge brand tokens — aliased to Srshti palette ── */
 
   /* Brand */
-  --nf-accent: #dc2626;
+  --nf-accent: var(--srshti-signal);
   --nf-accent-hover: #b91c1c;
   --nf-accent-muted: #450a0a;
 
   /* Surfaces */
-  --nf-bg: #0a0a0a;
-  --nf-surface: #111111;
-  --nf-surface-raised: #1a1a1a;
-  --nf-border: #27272a;
-  --nf-border-muted: #18181b;
+  --nf-bg: var(--srshti-stage);
+  --nf-surface: var(--srshti-charcoal);
+  --nf-surface-raised: var(--srshti-steel);
+  --nf-border: rgba(255, 255, 255, 0.06);
+  --nf-border-muted: rgba(255, 255, 255, 0.03);
 
   /* Text */
-  --nf-text-primary: #f8fafc;
+  --nf-text-primary: var(--srshti-pearl);
   --nf-text-secondary: #a1a1aa;
-  --nf-text-muted: #52525b;
-  --nf-text-accent: #dc2626;
+  --nf-text-muted: var(--srshti-ash);
+  --nf-text-accent: var(--srshti-signal);
 
   /* Status */
-  --nf-success: #16a34a;
-  --nf-warning: #d97706;
-  --nf-error: #dc2626;
+  --nf-success: var(--srshti-live);
+  --nf-warning: var(--srshti-warning);
+  --nf-error: var(--srshti-signal);
   --nf-info: #2563eb;
 }
 
