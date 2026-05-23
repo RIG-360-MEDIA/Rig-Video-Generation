@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
-import { NewsForgeHeader, NewsForgeFooter, ErrorBoundary } from "@/components/newsforge";
+import { ErrorBoundary } from "@/components/newsforge";
+import { TopBar } from "@/components/srshti/top-bar";
+import { EnginePulseStrip } from "@/components/srshti/engine-pulse-strip";
+import { SrshtiDrawer } from "@/components/srshti/srshti-drawer-mount";
 import "./globals.css";
 
 const fontDisplay = Fraunces({
@@ -42,14 +45,21 @@ export default function RootLayout({
       lang="en"
       className={`${fontDisplay.variable} ${fontBody.variable} ${fontMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-screen flex flex-col">
-        <NewsForgeHeader />
-        <main className="flex-1 w-full max-w-[860px] mx-auto px-4 py-8">
-          <ErrorBoundary>
+      <body
+        className="min-h-screen flex flex-col"
+        style={{
+          backgroundColor: "var(--srshti-stage)",
+          color: "var(--srshti-pearl)",
+        }}
+      >
+        <ErrorBoundary>
+          <TopBar />
+          <main className="flex-1 w-full max-w-screen-xl mx-auto px-6 py-8">
             {children}
-          </ErrorBoundary>
-        </main>
-        <NewsForgeFooter />
+          </main>
+          <EnginePulseStrip />
+          <SrshtiDrawer />
+        </ErrorBoundary>
         <Toaster />
       </body>
     </html>
