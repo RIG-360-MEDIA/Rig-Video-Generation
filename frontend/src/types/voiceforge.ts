@@ -42,6 +42,17 @@ export interface GenerateRequest {
   profile_id: string;
   output_format?: OutputFormat;
   speaking_rate?: number;
+  /**
+   * When true, the backend MUST route to a cloning-capable engine
+   * (Fish S2 Pro v2 or XTTS v2) and SKIP preset-only engines (Voxtral,
+   * Edge TTS). Use this whenever the user picked a library voice — it
+   * guarantees their cloned reference is actually used.
+   *
+   * When omitted/false, the backend follows the profile's normal
+   * engine_preference chain (which for Hindi puts Voxtral preset first
+   * — appropriate only for the "Quick voiceover" path).
+   */
+  require_cloning?: boolean;
 }
 
 /**

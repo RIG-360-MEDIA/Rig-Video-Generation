@@ -260,6 +260,21 @@ export function SceneVoice() {
     }
 
     // ─── Generate ─────────────────────────────────────────────────────
+    //
+    // require_cloning is THE critical flag for the cloned-voice path.
+    //
+    // Without it, the backend follows the profile's engine_preference chain.
+    // For Hindi profiles that chain is: voxtral → fish → xtts → edge. Voxtral
+    // doesn't support cloning — it just uses its preset hi_male/hi_female
+    // voices, IGNORING the reference WAV we uploaded. The user thinks they're
+    // getting their cloned voice but actually gets a preset.
+    //
+    // Sending require_cloning:true forces the backend to skip preset-only
+    // engines (Voxtral, Edge) and route only to engines that actually clone
+    // (Fish S2 Pro v2, XTTS v2). The user's reference is honoured.
+    //
+    // For Quick voiceover (no library voice picked) we DON'T send the flag —
+    // we want the preset path.
     setStage("generating");
     const controller = new AbortController();
     abortRef.current = controller;
@@ -269,6 +284,10 @@ export function SceneVoice() {
           text: script.trim(),
           profile_id: profileId,
           output_format: "wav",
+          // Only require cloning when the user actually picked a library voice
+          // AND the cloning upload succeeded. If upload failed and we fell
+          // through to preset, don't force cloning (backend would 503).
+          ...(voice && cloningSucceeded ? { require_cloning: true } : {}),
         },
         controller.signal,
       );

@@ -102,6 +102,37 @@ export function AudioStage({ result }: AudioStageProps) {
               Broadcast
             </span>
           )}
+          {/*
+            Cloning honesty badge.
+            Fish S2 Pro and XTTS v2 use the uploaded reference WAV to clone.
+            Voxtral and Edge TTS only have preset voices — they ignore any
+            reference. This badge tells the user instantly which they got.
+          */}
+          {(() => {
+            const cloningEngines = new Set(["fish_s2_pro_v2", "fish_s2_pro", "xtts_v2"]);
+            const wasCloned = cloningEngines.has(result.engineUsed);
+            return (
+              <span
+                className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded font-medium ml-1"
+                style={{
+                  backgroundColor: wasCloned
+                    ? "rgba(220, 38, 38, 0.2)"
+                    : "rgba(107, 107, 112, 0.2)",
+                  color: wasCloned ? "var(--srshti-signal-glow)" : "var(--srshti-ash)",
+                  border: `1px solid ${
+                    wasCloned ? "var(--srshti-signal)" : "var(--srshti-steel)"
+                  }`,
+                }}
+                title={
+                  wasCloned
+                    ? "Audio used your cloned reference voice"
+                    : "Audio used a preset voice (engine doesn't support cloning)"
+                }
+              >
+                {wasCloned ? "Cloned" : "Preset"}
+              </span>
+            );
+          })()}
         </div>
         <a
           href={result.blobUrl}
