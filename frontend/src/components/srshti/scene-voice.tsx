@@ -25,6 +25,11 @@ import {
   generateSpeech,
   uploadReferenceAudio,
 } from "@/services/voiceforge-client";
+import {
+  detectScriptLanguage,
+  languageLabel,
+  parseLanguage,
+} from "@/lib/language-detect";
 import { getRefBlob } from "@/lib/voice-library/db";
 import {
   backendProfileFor,
@@ -44,6 +49,7 @@ import type {
 import { cn } from "@/lib/utils";
 
 const SCRIPT_KEY = "studio:pending-script";
+const SCRIPT_LANG_KEY = "studio:pending-script-language";
 const HISTORY_KEY = "voiceforge_history";
 
 function pushToHistory(
@@ -90,6 +96,13 @@ export function SceneVoice() {
 
   const [script, setScript] = useState("");
   const [language, setLanguage] = useState<VoiceLanguage>("en");
+  /** Whether the language above was set by user explicit override (true) or
+   *  auto-detected from the script (false). Drives the "Auto-detected" UI. */
+  const [userOverrodeLang, setUserOverrodeLang] = useState(false);
+  /** What detection said about this script (separate from the active
+   *  selection so we can show "Override?" hints even after user changes). */
+  const [detectedLang, setDetectedLang] = useState<VoiceLanguage>("en");
+  const [showLanguagePicker, setShowLanguagePicker] = useState(false);
   const [presetGender, setPresetGender] = useState<VoiceGender>("female");
   const [selectedVoiceId, setSelectedVoiceId] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -124,9 +137,32 @@ export function SceneVoice() {
     hydrate();
   }, [hydrate]);
 
+  // Pull script + carried language from localStorage (set by SceneCompose).
+  // Auto-detect language from text as a fallback OR override when detection
+  // sees Hinglish (which NewsForge can't distinguish from English).
   useEffect(() => {
     if (typeof window === "undefined") return;
-    setScript((window.localStorage.getItem(SCRIPT_KEY) ?? "").trim());
+    const text = (window.localStorage.getItem(SCRIPT_KEY) ?? "").trim();
+    setScript(text);
+
+    const carried = parseLanguage(
+      window.localStorage.getItem(SCRIPT_LANG_KEY),
+    );
+    const detected = text ? detectScriptLanguage(text) : "en";
+    setDetectedLang(detected);
+
+    // Pick the most trustworthy value:
+    //   - If carried language was set by Compose, use it (it has access to
+    //     NewsForge's structured language field).
+    //   - Otherwise, use text detection.
+    //   - Detection overrides carried when detection sees Hinglish — Hinglish
+    //     is invisible to NewsForge's classifier.
+    const finalLang: VoiceLanguage =
+      detected === "hinglish"
+        ? "hinglish"
+        : carried ?? detected;
+    setLanguage(finalLang);
+    setUserOverrodeLang(false);
   }, []);
 
   const libLang = libraryLanguageFor(language);
@@ -305,7 +341,9 @@ export function SceneVoice() {
         )}
       </header>
 
-      {/* Language */}
+      {/* Language — auto-detected from script, with an override disclosure.
+          The user no longer has to "pick" a language; News Srshti reads it
+          from the script content. They can override if detection is wrong. */}
       <section>
         <h2
           className="text-xs uppercase tracking-widest mb-3 font-mono"
@@ -313,14 +351,80 @@ export function SceneVoice() {
         >
           Language
         </h2>
-        <LanguageSelector value={language} onChange={setLanguage} />
-        {language === "hinglish" && (
-          <p
-            className="text-[11px] mt-2"
-            style={{ color: "var(--srshti-ash)" }}
+        <div
+          className="rounded-lg border p-3 flex items-center justify-between gap-3"
+          style={{
+            backgroundColor: "var(--srshti-steel)",
+            borderColor: "var(--srshti-steel)",
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="text-sm font-medium"
+              style={{ color: "var(--srshti-bone)" }}
+            >
+              {languageLabel(language)}
+            </span>
+            {!userOverrodeLang && script && (
+              <span
+                className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded font-semibold"
+                style={{
+                  backgroundColor: "rgba(74, 222, 128, 0.15)",
+                  color: "var(--srshti-live)",
+                }}
+                title="Detected automatically from your script"
+              >
+                Auto-detected
+              </span>
+            )}
+            {language === "hinglish" && (
+              <span
+                className="text-[10px] hidden sm:inline"
+                style={{ color: "var(--srshti-ash)" }}
+              >
+                · uses your Hindi library voices
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowLanguagePicker((v) => !v)}
+            className="text-[11px] underline shrink-0"
+            style={{ color: "var(--srshti-pearl)" }}
           >
-            Hinglish broadcasts use your Hindi library voices.
-          </p>
+            {showLanguagePicker ? "Hide" : "Change"}
+          </button>
+        </div>
+        {showLanguagePicker && (
+          <div className="mt-3">
+            <LanguageSelector
+              value={language}
+              onChange={(lang) => {
+                setLanguage(lang);
+                setUserOverrodeLang(true);
+              }}
+            />
+            {detectedLang !== language && (
+              <p
+                className="text-[11px] mt-2"
+                style={{ color: "var(--srshti-ash)" }}
+              >
+                Detection said{" "}
+                <strong style={{ color: "var(--srshti-pearl)" }}>
+                  {languageLabel(detectedLang)}
+                </strong>
+                ; you set it to {languageLabel(language)}.
+              </p>
+            )}
+            {language === "hinglish" && (
+              <p
+                className="text-[11px] mt-2 sm:hidden"
+                style={{ color: "var(--srshti-ash)" }}
+              >
+                Hinglish broadcasts use your Hindi library voices.
+              </p>
+            )}
+          </div>
         )}
       </section>
 

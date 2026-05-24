@@ -23,8 +23,10 @@ import {
 } from "@/components/newsforge";
 import { useNewsForge } from "@/hooks/use-newsforge";
 import { useStudio } from "@/lib/studio-state";
+import { detectScriptLanguage } from "@/lib/language-detect";
 
 const SCRIPT_KEY = "studio:pending-script";
+const SCRIPT_LANG_KEY = "studio:pending-script-language";
 
 export function SceneCompose() {
   const nf = useNewsForge();
@@ -33,7 +35,26 @@ export function SceneCompose() {
   function continueToVoice() {
     if (!nf.generatedScript) return;
     if (typeof window !== "undefined") {
-      window.localStorage.setItem(SCRIPT_KEY, nf.generatedScript.fullText);
+      const text = nf.generatedScript.fullText;
+      window.localStorage.setItem(SCRIPT_KEY, text);
+
+      // Carry the script's language across to SceneVoice so it auto-picks
+      // the right broadcast language. We prefer the NewsForge-reported
+      // language (most accurate when generation succeeded) but fall back
+      // to text-based detection in case of fallback templates or unusual
+      // outputs. Hinglish often isn't tagged by NewsForge — detection
+      // catches it from the Latin-script-Hindi mix.
+      const nfLang = nf.generatedScript.language as string | undefined;
+      const detected = detectScriptLanguage(text);
+      // Trust detection when it disagrees with NewsForge AND detects
+      // hinglish — NewsForge can't distinguish hinglish from English.
+      const finalLang =
+        detected === "hinglish"
+          ? "hinglish"
+          : nfLang === "en" || nfLang === "hi" || nfLang === "hinglish"
+            ? nfLang
+            : detected;
+      window.localStorage.setItem(SCRIPT_LANG_KEY, finalLang);
     }
     setScene("voice");
   }

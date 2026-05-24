@@ -31,6 +31,7 @@ export function SceneAir() {
     setResult(null);
     if (typeof window !== "undefined") {
       window.localStorage.removeItem("studio:pending-script");
+      window.localStorage.removeItem("studio:pending-script-language");
     }
     // Reset progress rail too, so the new run starts fresh visually
     resetSceneProgress();
