@@ -561,7 +561,7 @@ export function QAStep({
           className="text-[13px] mt-3 leading-relaxed"
           style={{ color: "var(--nf-text-secondary)" }}
         >
-          Your answers have been added to the story brief. NewsForge will now
+          Your answers have been added to the story brief. News Srshti will now
           write your script to broadcast standard.
         </p>
       </NewsForgeCard>

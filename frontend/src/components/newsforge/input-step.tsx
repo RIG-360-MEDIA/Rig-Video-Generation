@@ -307,7 +307,7 @@ export function InputStep({ onSubmitSuccess, isLoading, error }: InputStepProps)
           What&apos;s the story?
         </h1>
         <p className="text-[14px] mt-1" style={{ color: "var(--nf-text-secondary)" }}>
-          Paste your notes, facts, or wire copy. NewsForge handles the rest.
+          Paste your notes, facts, or wire copy. News Srshti handles the rest.
         </p>
       </div>
 
