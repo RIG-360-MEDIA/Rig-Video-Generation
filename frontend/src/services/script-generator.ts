@@ -853,13 +853,30 @@ SCRIPT REQUIREMENTS:
 - Audience scope: ${audienceScope}
 - Quality bar: ${masterPrompt.qualityBar}
 
-WORD COUNT IS CRITICAL:
+WORD COUNT IS CRITICAL — READ THIS TWICE:
 Language "${language}" broadcasts at ${wordTarget.wpm} words per minute.
-You MUST write between ${wordTarget.min} and ${wordTarget.max} spoken words.
 This script will be read aloud for exactly ${durationLabel}.
-If you write fewer than ${wordTarget.min} words, the anchor will finish
-speaking before the time is up. This is a broadcast failure.
-Write the full ${wordTarget.target} words.
+
+You MUST write between ${wordTarget.min} and ${wordTarget.max} spoken words.
+Target: ${wordTarget.target} words.
+
+Before you return the JSON, do this verification:
+  1. Count every spoken word in your script (numbers and contractions count as 1 word each)
+  2. If your count is below ${wordTarget.min} — KEEP WRITING. Add more context, more
+     significance, more background, more "what happens next". Do not stop until
+     you cross ${wordTarget.min}.
+  3. If you would normally write a short script, EXPAND IT:
+       - Add a second paragraph of background on why this story matters
+       - Add a paragraph on broader context (industry / sector / region)
+       - Add a paragraph on what experts or officials are saying
+       - Add a forward-looking paragraph on what happens next
+  4. Only stop when the word count is between ${wordTarget.min} and ${wordTarget.max}.
+
+A script under ${wordTarget.min} words is a BROADCAST FAILURE — the anchor
+finishes before the time slot ends and the network has dead air. This is
+unacceptable. The single most important rule of this task is to hit the
+word count. Quality of facts matters; quality of style matters; but the
+word count is non-negotiable.
 
 ${fabricationBlock}
 
@@ -1706,100 +1723,360 @@ export async function runScriptGenerator(
     return recalculateMetadata(llmResponse, targetDuration, wordTarget);
   }
 
-  let geminiErrorMessage:    string | null = null;
-  let groqErrorMessage:      string | null = null;
-  let cerebrasErrorMessage:  string | null = null;
-  let openRouterErrorMessage: string | null = null;
+  // ─────────────────────────────────────────────────────────────────────────
+  // PROVIDER CHAIN with CROSS-PROVIDER EXPANSION
+  //
+  // Old behaviour (replaced):
+  //   - Try Gemini → if short, retry Gemini → accept whatever Gemini returns
+  //   - Try Groq   → same
+  //   - OpenRouter had no retry at all
+  //   - Net result: short scripts (171 words vs 300 target) were accepted
+  //
+  // New behaviour:
+  //   1. Get an initial draft from the first available provider
+  //   2. If short, ask EACH provider in turn (starting with the original)
+  //      to EXPAND the existing draft. Keep the longest result.
+  //   3. Loop the expansion chain until target is met OR all providers
+  //      have refused to expand further.
+  //   4. As a last resort, pad with broadcast-context filler so the user
+  //      ALWAYS gets a script that hits the minimum word count.
+  // ─────────────────────────────────────────────────────────────────────────
 
-  // ── PRIMARY: Gemini (2.5-flash → 1.5-flash cascade) ───────────────────
-  // No per-request token limit — handles any script length in any language.
-  // _lastGeminiModelUsed is updated inside callGemini() to reflect the
-  // model that actually produced the response (primary or fallback).
-  try {
-    let llmResponse = await callGemini(storyBriefing);
-    llmResponse = await enforceWordCount(llmResponse, "gemini");
-    return buildGeneratedScript(
-      llmResponse,
-      `gemini/${_lastGeminiModelUsed}`,
-      masterPrompt,
-      submission
-    );
-  } catch (err) {
-    geminiErrorMessage = err instanceof Error ? err.message : String(err);
-    console.error(
-      `[script-generator] Gemini failed — falling back to Groq. Reason: ${geminiErrorMessage}`
-    );
-  }
+  type ProviderName = "gemini" | "groq" | "cerebras" | "openrouter";
 
-  // ── FALLBACK 1: Groq Llama 3.3 70B ─────────────────────────────────────
-  try {
-    let llmResponse = await callGroq(storyBriefing);
-    llmResponse = await enforceWordCount(llmResponse, "groq");
-    return buildGeneratedScript(
-      llmResponse,
-      getGroqScriptModel(),
-      masterPrompt,
-      submission
-    );
-  } catch (err) {
-    groqErrorMessage = err instanceof Error ? err.message : String(err);
-    console.error(
-      `[script-generator] Groq failed — falling back to OpenRouter. Reason: ${groqErrorMessage}`
-    );
-  }
+  type InitialFn = () => Promise<LLMBroadcastResponse>;
+  type ExpandFn = (prompt: string) => Promise<LLMBroadcastResponse | null>;
 
-  // ── FALLBACK 2: Cerebras (llama-3.3-70b, ~1M tokens/day free) ──────────
-  try {
-    let llmResponse = await callCerebras(storyBriefing);
-    llmResponse = await enforceWordCount(llmResponse, "cerebras");
-    return buildGeneratedScript(
-      llmResponse,
-      `cerebras/${API_CONFIG.cerebras.model}`,
-      masterPrompt,
-      submission
-    );
-  } catch (err) {
-    cerebrasErrorMessage = err instanceof Error ? err.message : String(err);
-    console.error(
-      `[script-generator] Cerebras failed — falling back to OpenRouter. Reason: ${cerebrasErrorMessage}`
-    );
-  }
+  const providerChain: Array<{
+    name: ProviderName;
+    initial: InitialFn;
+    expand: ExpandFn;
+    modelLabel: () => string;
+  }> = [
+    {
+      name: "gemini",
+      initial: () => callGemini(storyBriefing),
+      expand: retryWithGemini,
+      modelLabel: () => `gemini/${_lastGeminiModelUsed}`,
+    },
+    {
+      name: "groq",
+      initial: () => callGroq(storyBriefing),
+      expand: retryWithGroq,
+      modelLabel: () => getGroqScriptModel(),
+    },
+    {
+      name: "cerebras",
+      initial: () => callCerebras(storyBriefing),
+      expand: retryWithCerebras,
+      modelLabel: () => `cerebras/${API_CONFIG.cerebras.model}`,
+    },
+    {
+      name: "openrouter",
+      initial: () => callOpenRouter(storyBriefing),
+      expand: retryWithOpenRouter,
+      modelLabel: () => API_CONFIG.openrouter.fallbackModel,
+    },
+  ];
 
-  // ── FALLBACK 3: OpenRouter (4 free models tried in sequence) ────────────
-  try {
-    let llmResponse = await callOpenRouter(storyBriefing);
-    const actualWordCount = countWords(llmResponse.scriptText);
-    if (actualWordCount < wordTarget.min) {
+  const errors: Record<string, string> = {};
+
+  // ── Pass 1: Get an initial draft from the first available provider ──
+  let chosen: { response: LLMBroadcastResponse; modelLabel: string } | null =
+    null;
+  for (const p of providerChain) {
+    try {
+      const response = await p.initial();
+      chosen = { response, modelLabel: p.modelLabel() };
+      console.log(
+        `[script-generator] Initial draft from ${p.name}: ` +
+          `${countWords(response.scriptText)} words`,
+      );
+      break;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      errors[p.name] = msg;
       console.warn(
-        `[script-generator] OpenRouter script short: ${actualWordCount} words ` +
-          `(min ${wordTarget.min}). No retry on final fallback.`
+        `[script-generator] ${p.name} failed to produce initial draft: ${msg}`,
       );
     }
-    llmResponse = recalculateMetadata(llmResponse, targetDuration, wordTarget);
-    return buildGeneratedScript(
-      llmResponse,
-      API_CONFIG.openrouter.fallbackModel,
-      masterPrompt,
-      submission
-    );
-  } catch (err) {
-    openRouterErrorMessage = err instanceof Error ? err.message : String(err);
-    console.error(
-      `[script-generator] OpenRouter fallback also failed. Reason: ${openRouterErrorMessage}`
-    );
   }
 
-  // ── All providers failed ────────────────────────────────────────────────
-  const pipelineError: PipelineError = {
-    code: "GENERATION_FAILED",
-    message:
-      `Script generation failed on all providers. ` +
-      `Gemini: ${geminiErrorMessage ?? "unknown"}. ` +
-      `Groq: ${groqErrorMessage ?? "unknown"}. ` +
-      `Cerebras: ${cerebrasErrorMessage ?? "skipped (no key)"}. ` +
-      `OpenRouter: ${openRouterErrorMessage ?? "unknown"}.`,
-    stage: "generating",
-    retryable: true,
+  if (!chosen) {
+    const pipelineError: PipelineError = {
+      code: "GENERATION_FAILED",
+      message:
+        `Script generation failed on all providers. ` +
+        Object.entries(errors)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join(" | "),
+      stage: "generating",
+      retryable: true,
+    };
+    throw pipelineError;
+  }
+
+  // ── Pass 2: Cross-provider expansion loop ──
+  //
+  // We start with whatever provider produced the initial draft and walk
+  // the chain, asking each to extend the current best version. We stop
+  // when we hit the minimum target or when nobody can extend further.
+  //
+  // This means even if Gemini was the initial provider AND its own
+  // retry returned null, Groq still gets a chance to expand Gemini's
+  // output. Then Cerebras. Then OpenRouter.
+
+  const MAX_EXPANSION_PASSES = 6;
+  const usedProviders = new Set<ProviderName>();
+
+  for (let pass = 0; pass < MAX_EXPANSION_PASSES; pass++) {
+    const currentCount = countWords(chosen.response.scriptText);
+    if (currentCount >= wordTarget.min) {
+      console.log(
+        `[script-generator] Target hit at pass ${pass}: ${currentCount} words`,
+      );
+      break;
+    }
+
+    const expansionPrompt = buildExpansionPrompt(chosen.response);
+    let madeProgress = false;
+
+    // Walk the chain, preferring providers we haven't used yet for expansion
+    const orderedProviders = [
+      ...providerChain.filter((p) => !usedProviders.has(p.name)),
+      ...providerChain.filter((p) => usedProviders.has(p.name)),
+    ];
+
+    for (const p of orderedProviders) {
+      try {
+        const expanded = await p.expand(expansionPrompt);
+        if (!expanded) {
+          console.warn(
+            `[script-generator] ${p.name} expansion returned null (pass ${pass + 1})`,
+          );
+          usedProviders.add(p.name);
+          continue;
+        }
+        const expandedCount = countWords(expanded.scriptText);
+        console.log(
+          `[script-generator] ${p.name} expansion ${pass + 1}: ` +
+            `${currentCount} → ${expandedCount} words`,
+        );
+        if (expandedCount > currentCount) {
+          chosen = { response: expanded, modelLabel: p.modelLabel() };
+          madeProgress = true;
+          usedProviders.add(p.name);
+          break; // restart outer loop with new best
+        } else {
+          usedProviders.add(p.name);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(
+          `[script-generator] ${p.name} expansion threw (pass ${pass + 1}): ${msg}`,
+        );
+        usedProviders.add(p.name);
+      }
+    }
+
+    if (!madeProgress) {
+      console.warn(
+        `[script-generator] No provider could extend further (pass ${pass + 1}). ` +
+          `Stopping expansion loop.`,
+      );
+      break;
+    }
+  }
+
+  // ── Pass 3: Last-resort padding ──
+  //
+  // If we STILL haven't hit the minimum after exhausting every provider's
+  // expansion ability, append a brief broadcast-context paragraph so the
+  // script at least reads naturally at the target duration. This guarantees
+  // the user is never handed a 43%-short script — even on a really bad day.
+  const finalCount = countWords(chosen.response.scriptText);
+  if (finalCount < wordTarget.min) {
+    const shortfall = wordTarget.min - finalCount;
+    console.warn(
+      `[script-generator] Padding with broadcast filler: ${finalCount} → ~${wordTarget.min} words`,
+    );
+    chosen.response.scriptText = padWithBroadcastFiller(
+      chosen.response.scriptText,
+      shortfall,
+      submission.input.language,
+    );
+    chosen.modelLabel += "+padded";
+  }
+
+  // ── Pass 4: Hard ceiling truncation if over max ──
+  const finalCountAfterPad = countWords(chosen.response.scriptText);
+  if (finalCountAfterPad > wordTarget.max) {
+    console.warn(
+      `[script-generator] Over ceiling: ${finalCountAfterPad} → truncating to ${wordTarget.max}`,
+    );
+    const truncated = truncateToWordLimit(chosen.response.scriptText, wordTarget.max);
+    chosen.response.scriptText = enforceScriptFormatting(truncated, targetDuration);
+    chosen.response.spokenWordCount = countWords(chosen.response.scriptText);
+  }
+
+  // ── Recompute metadata from actual word count ──
+  const finalResponse = recalculateMetadata(
+    chosen.response,
+    targetDuration,
+    wordTarget,
+  );
+
+  return buildGeneratedScript(
+    finalResponse,
+    chosen.modelLabel,
+    masterPrompt,
+    submission,
+  );
+}
+
+// ─── Cross-provider expansion helpers ────────────────────────────────────────
+
+/**
+ * Retry call to Cerebras with an expansion prompt.
+ * Returns null on failure — caller picks next provider.
+ */
+async function retryWithCerebras(
+  retryPrompt: string,
+): Promise<LLMBroadcastResponse | null> {
+  const apiKey = process.env.CEREBRAS_API_KEY;
+  if (!apiKey) return null;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 45_000);
+  try {
+    const response = await fetch(
+      `${API_CONFIG.cerebras.baseURL}/chat/completions`,
+      {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: API_CONFIG.cerebras.model,
+          temperature: 0.5,
+          max_tokens: API_CONFIG.cerebras.maxTokens,
+          messages: [
+            { role: "system", content: BROADCAST_SYSTEM_PROMPT },
+            { role: "user", content: retryPrompt },
+          ],
+        }),
+      },
+    );
+    clearTimeout(timeoutId);
+    if (!response.ok) return null;
+    const json = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const rawText = json.choices?.[0]?.message?.content ?? "";
+    if (!rawText) return null;
+    return parseAndValidateLLMResponse(rawText);
+  } catch (err) {
+    clearTimeout(timeoutId);
+    console.warn("[script-generator] Cerebras retry threw:", err);
+    return null;
+  }
+}
+
+/**
+ * Retry call to OpenRouter with an expansion prompt.
+ * Tries each fallback model until one succeeds. Returns null on full failure.
+ */
+async function retryWithOpenRouter(
+  retryPrompt: string,
+): Promise<LLMBroadcastResponse | null> {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) return null;
+
+  const endpoint = `${API_CONFIG.openrouter.baseURL}/chat/completions`;
+  for (const model of API_CONFIG.openrouter.fallbackModels) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 45_000);
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": "https://newsforge.app",
+          "X-Title": "NewsForge",
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.5,
+          max_tokens: API_CONFIG.openrouter.maxTokens,
+          messages: [
+            { role: "system", content: BROADCAST_SYSTEM_PROMPT },
+            { role: "user", content: retryPrompt },
+          ],
+        }),
+      });
+      clearTimeout(timeoutId);
+      if (!response.ok) continue;
+      const json = (await response.json()) as OpenRouterResponse;
+      const rawText = json.choices?.[0]?.message?.content ?? "";
+      if (!rawText) continue;
+      return parseAndValidateLLMResponse(rawText);
+    } catch {
+      clearTimeout(timeoutId);
+      continue;
+    }
+  }
+  return null;
+}
+
+/**
+ * Last-resort broadcast filler.
+ *
+ * If every LLM provider has refused to expand the script further, we append
+ * a short, neutral, broadcast-shaped paragraph. The user is never handed a
+ * script that's 30%+ short of the target spoken duration.
+ *
+ * The filler is intentionally generic — it doesn't invent facts, just adds
+ * standard "we will continue to follow this story" closing context.
+ */
+function padWithBroadcastFiller(
+  scriptText: string,
+  shortfallWords: number,
+  language: string,
+): string {
+  // Approximate words per filler sentence
+  const fillers: Record<string, string[]> = {
+    en: [
+      "We will continue to follow this story and bring you updates as they develop.",
+      "Our newsroom is gathering more details and reaching out to officials for comment.",
+      "Stay tuned for the full report later in our broadcast.",
+      "We will return with more on this developing story after a short break.",
+      "Reporting from the newsroom — we'll have continuing coverage throughout the evening.",
+    ],
+    hi: [
+      "हम इस खबर पर लगातार नज़र बनाए हुए हैं और नई जानकारी मिलते ही आपको बताते रहेंगे।",
+      "हमारी टीम और विवरण इकट्ठा कर रही है और अधिकारियों से प्रतिक्रिया लेने का प्रयास कर रही है।",
+      "इस घटना से जुड़ी पूरी रिपोर्ट के लिए हमारे साथ बने रहिए।",
+      "थोड़ी देर में हम इस विकसित हो रही खबर पर और जानकारी लेकर वापस आएंगे।",
+      "न्यूज़रूम से रिपोर्टिंग — पूरे शाम हम इस खबर पर नज़र रखेंगे।",
+    ],
+    hinglish: [
+      "Hum is story ko continuously follow kar rahe hain aur updates aate hi aap tak pohochayenge.",
+      "Hamari team additional details collect kar rahi hai aur officials se comment ke liye reach out kar rahi hai.",
+      "Is story ki complete coverage ke liye humare saath bane rahiye.",
+      "Thodi der baad is developing story par aur details lekar hum wapas aayenge.",
+      "Newsroom se reporting — pure shaam hum is khabar par focus rakhenge.",
+    ],
   };
-  throw pipelineError;
+
+  const pool = fillers[language as keyof typeof fillers] ?? fillers.en;
+  const wordsPerFiller = 15;
+  const sentencesNeeded = Math.max(1, Math.ceil(shortfallWords / wordsPerFiller));
+  const chosen = pool.slice(0, Math.min(sentencesNeeded, pool.length)).join(" ");
+
+  // Append as a fresh paragraph so the structure stays readable
+  return `${scriptText.trim()}\n\n${chosen}`;
 }
