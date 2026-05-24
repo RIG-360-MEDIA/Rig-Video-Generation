@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useVoiceLibrary } from "@/lib/voice-library/store";
 import { VoiceLibraryCard } from "./voice-library/voice-library-card";
 import { AddVoiceModal } from "./voice-library/add-voice-modal";
+import { BackendRefsPanel } from "./voice-library/backend-refs-panel";
 
 export function DrawerTabVoices() {
   const hydrate = useVoiceLibrary((s) => s.hydrate);
@@ -49,6 +50,9 @@ export function DrawerTabVoices() {
           automatically use your Hindi voices — no separate slot needed.
         </p>
       </section>
+
+      {/* Audit: server-side reference WAVs from prior uploads */}
+      <BackendRefsPanel />
 
       {/* Filter + add */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
