@@ -136,27 +136,41 @@ async function generateOnce(
  * Resilient generateSpeech.
  *
  *   - 30-minute timeout per attempt (Fish S2 Pro is ~0.3× real-time;
- *     a 3-minute audio script needs ~9 minutes of compute, so generous
- *     timeout is essential)
- *   - One automatic retry on network failure, timeout, or 5xx
+ *     a 3-minute audio script needs ~9 minutes of compute)
+ *   - SMART retry: only auto-retries when the first attempt failed FAST
+ *     (under 2 minutes). Long-running requests that fail late won't be
+ *     auto-retried — doubling a 14-minute wait is destructive to the user.
  *   - Caller-supplied AbortSignal lets the user cancel an in-flight request
  *   - Throws on 4xx (bad input — retry won't help)
  *   - Throws AbortError if the caller cancels (caller should distinguish this
  *     from a real failure)
  */
+const QUICK_FAIL_THRESHOLD_MS = 120_000; // 2 minutes
+
 export async function generateSpeech(
   req: GenerateRequest,
   signal?: AbortSignal,
 ): Promise<GenerationResult> {
+  const startedAt = Date.now();
   try {
     return await generateOnce(req, signal);
   } catch (err) {
     // User cancellation — do NOT retry
     if (signal?.aborted) throw err;
+
+    const elapsedMs = Date.now() - startedAt;
     const status =
       err instanceof VoiceForgeError ? err.status : 0;
-    const retryable = status === 0 || status >= 500;
-    if (!retryable) throw err;
+    const networkOr5xx = status === 0 || status >= 500;
+
+    // Auto-retry ONLY if the failure was quick (transient blip) AND retryable.
+    // If we already burned 14 minutes on the first attempt, retrying would
+    // just double the wait; surface the failure now so the user can act.
+    const eligibleForRetry =
+      networkOr5xx && elapsedMs < QUICK_FAIL_THRESHOLD_MS;
+
+    if (!eligibleForRetry) throw err;
+
     await new Promise((r) => setTimeout(r, GENERATE_RETRY_AFTER_MS));
     return await generateOnce(req, signal);
   }

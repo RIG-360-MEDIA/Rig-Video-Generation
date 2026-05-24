@@ -109,6 +109,11 @@ export function SceneVoice() {
   const [stage, setStage] = useState<"idle" | "uploading" | "generating">("idle");
   const [addOpen, setAddOpen] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [lastFailure, setLastFailure] = useState<{
+    elapsedSec: number;
+    message: string;
+    wordCount: number;
+  } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   // Tick elapsed seconds while generating, so the UI shows real progress
@@ -210,6 +215,7 @@ export function SceneVoice() {
     const profileId = backendProfileFor(profileGender, profileLang);
 
     setGenerating(true);
+    setLastFailure(null);
 
     // ─── Path A: Library voice picked → clone ────────────────────────
     let cloningSucceeded = false;
@@ -304,22 +310,39 @@ export function SceneVoice() {
       if (isAbort) {
         // Cancellation is already toasted by handleCancel; stay silent here.
       } else {
-        // Final failure — generateSpeech already retried once.
-        // Tell the user honestly + suggest the most likely cause: long script.
+        // Record the failure for the retry panel — be honest about how long
+        // it ran so the user can decide whether to retry or shorten the script.
         const wordCount = script.trim().split(/\s+/).filter(Boolean).length;
         const longScript = wordCount > 250;
-        toast.error(
-          longScript
-            ? `Generation didn't finish in time for this ${wordCount}-word script. Try breaking it into shorter segments, or generate again — your script is saved.`
-            : "Couldn't reach the broadcast engines. Your script is saved — try again in a moment.",
-          { duration: 9000 },
-        );
+        const failedAfterSec = elapsedSec;
+        const msg =
+          longScript && failedAfterSec > 120
+            ? `Generation ran for ${Math.floor(failedAfterSec / 60)}m ${failedAfterSec % 60}s on this ${wordCount}-word script before the backend reported an error. Long scripts can stress the engine — try shorter segments, or retry.`
+            : longScript
+              ? `The broadcast engine returned an error during your ${wordCount}-word generation. Your script is saved.`
+              : "The broadcast engine returned an error. Your script is saved.";
+        setLastFailure({
+          elapsedSec: failedAfterSec,
+          message: msg,
+          wordCount,
+        });
+        toast.error("Generation failed. See details below.", { duration: 4000 });
       }
     } finally {
       abortRef.current = null;
       setGenerating(false);
       setStage("idle");
     }
+  }
+
+  /** Re-run handleGenerate after user clicks "Retry" in the failure panel. */
+  function handleRetry() {
+    setLastFailure(null);
+    void handleGenerate();
+  }
+
+  function dismissFailure() {
+    setLastFailure(null);
   }
 
   return (
@@ -544,12 +567,21 @@ export function SceneVoice() {
             {filtered.map((v) => {
               const active = v.id === selectedVoiceId;
               return (
-                <button
+                // role=button (not <button>) so the nested VoicePreviewButton
+                // doesn't violate "no button inside button" HTML rules.
+                <div
                   key={v.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setSelectedVoiceId(v.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedVoiceId(v.id);
+                    }
+                  }}
                   className={cn(
-                    "w-full text-left rounded-xl border p-3 flex items-center gap-3 transition-all",
+                    "w-full text-left rounded-xl border p-3 flex items-center gap-3 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2",
                   )}
                   style={{
                     backgroundColor: active
@@ -558,6 +590,8 @@ export function SceneVoice() {
                     borderColor: active
                       ? "var(--srshti-signal)"
                       : "var(--srshti-steel)",
+                    // @ts-expect-error custom property
+                    "--tw-ring-color": "var(--srshti-signal)",
                   }}
                   aria-pressed={active}
                 >
@@ -607,7 +641,7 @@ export function SceneVoice() {
                       Selected
                     </span>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>
@@ -620,6 +654,15 @@ export function SceneVoice() {
           stage={stage}
           elapsedSec={elapsedSec}
           onCancel={handleCancel}
+        />
+      )}
+
+      {/* Failure panel — clear retry path after a long failed generation */}
+      {!generating && lastFailure && (
+        <GenerationFailurePanel
+          failure={lastFailure}
+          onRetry={handleRetry}
+          onDismiss={dismissFailure}
         />
       )}
 
@@ -736,6 +779,92 @@ function GenerationProgress({
         <X size={13} className="mr-1.5" />
         Cancel
       </Button>
+    </section>
+  );
+}
+
+/**
+ * Failure panel shown after a generation request failed.
+ *
+ * Designed to be honest with the user rather than alarming:
+ *   - States how long the attempt ran
+ *   - Names the likely cause (long script vs. backend blip)
+ *   - Offers a one-click Retry — but does NOT auto-retry, which would
+ *     destructively double the wait for long-running requests
+ *   - Dismiss closes the panel without retrying
+ */
+function GenerationFailurePanel({
+  failure,
+  onRetry,
+  onDismiss,
+}: {
+  failure: { elapsedSec: number; message: string; wordCount: number };
+  onRetry: () => void;
+  onDismiss: () => void;
+}) {
+  const mm = Math.floor(failure.elapsedSec / 60);
+  const ss = failure.elapsedSec % 60;
+  return (
+    <section
+      className="rounded-xl border p-4 space-y-3"
+      style={{
+        borderColor: "rgb(248, 113, 113)",
+        backgroundColor: "rgba(220, 38, 38, 0.08)",
+      }}
+      role="alert"
+    >
+      <div className="flex items-start gap-3">
+        <X
+          size={18}
+          className="shrink-0 mt-0.5"
+          style={{ color: "rgb(248, 113, 113)" }}
+        />
+        <div className="flex-1 space-y-1">
+          <h4
+            className="font-semibold text-sm"
+            style={{ color: "var(--srshti-bone)" }}
+          >
+            Generation failed
+          </h4>
+          <p
+            className="text-xs leading-relaxed"
+            style={{ color: "var(--srshti-pearl)" }}
+          >
+            {failure.message}
+          </p>
+          <p
+            className="text-[11px] font-mono mt-1"
+            style={{ color: "var(--srshti-ash)" }}
+          >
+            failed after {mm}:{ss.toString().padStart(2, "0")} ·{" "}
+            {failure.wordCount} words
+          </p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 pt-1">
+        <Button
+          size="sm"
+          onClick={onRetry}
+          style={{
+            backgroundColor: "var(--srshti-signal)",
+            color: "white",
+          }}
+        >
+          Retry generation
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={onDismiss}
+          style={{
+            borderColor: "var(--srshti-steel)",
+            color: "var(--srshti-pearl)",
+            backgroundColor: "transparent",
+          }}
+        >
+          Dismiss
+        </Button>
+      </div>
     </section>
   );
 }
