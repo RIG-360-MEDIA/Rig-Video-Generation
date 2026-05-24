@@ -662,51 +662,7 @@ export function ScriptStep({
         </div>
       </NewsForgeCard>
 
-      {/* ── SECTION 4a: Continue to Voice (Step 2) ──────────────────────── */}
-      <NewsForgeCard
-        title="Generate Voiceover"
-        description="Hand this script off to VoiceForge to produce broadcast-quality anchor audio."
-      >
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 justify-between">
-          <p
-            className="text-sm"
-            style={{ color: "var(--nf-text-secondary)" }}
-          >
-            Script is ready. Pick a voice and language on the next step.
-          </p>
-          <a
-            href="/voice"
-            onClick={() => {
-              if (typeof window !== "undefined") {
-                window.localStorage.setItem(
-                  "studio:pending-script",
-                  script.fullText,
-                );
-              }
-            }}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-semibold transition-colors"
-            style={{
-              backgroundColor: "var(--nf-accent)",
-              color: "white",
-            }}
-          >
-            Continue to Voice
-            <svg
-              className="w-3.5 h-3.5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M5 12h14" />
-              <path d="M12 5l7 7-7 7" />
-            </svg>
-          </a>
-        </div>
-      </NewsForgeCard>
+      {/* Continue-to-Voice handoff lives in scene-compose.tsx (Studio shell) */}
 
       {/* ── SECTION 4: Export bar ────────────────────────────────────────── */}
       <NewsForgeCard>

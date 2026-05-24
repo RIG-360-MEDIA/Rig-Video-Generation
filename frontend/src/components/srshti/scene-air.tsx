@@ -17,6 +17,7 @@ export function SceneAir() {
   const result = useAirResult((s) => s.result);
   const setResult = useAirResult((s) => s.setResult);
   const setScene = useStudio((s) => s.setScene);
+  const resetSceneProgress = useStudio((s) => s.resetSceneProgress);
 
   // If we landed here without a result (e.g. page reload, or direct deeplink),
   // bounce back to Voice — Scene Air requires a fresh generation.
@@ -31,7 +32,8 @@ export function SceneAir() {
     if (typeof window !== "undefined") {
       window.localStorage.removeItem("studio:pending-script");
     }
-    setScene("compose");
+    // Reset progress rail too, so the new run starts fresh visually
+    resetSceneProgress();
   }
 
   return (

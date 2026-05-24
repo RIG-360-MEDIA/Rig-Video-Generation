@@ -19,12 +19,22 @@ import { create } from "zustand";
 export type Scene = "compose" | "voice" | "air";
 export type Panel = "voices" | "engines" | "history";
 
+/** Scene order — used for "have they reached this scene yet" comparisons. */
+const SCENE_ORDER: Scene[] = ["compose", "voice", "air"];
+
+function sceneIndex(s: Scene): number {
+  return SCENE_ORDER.indexOf(s);
+}
+
 interface StudioState {
   scene: Scene;
+  /** Furthest scene the user has reached so far. Lets them navigate back and forth freely. */
+  maxReached: Scene;
   panel: Panel | null;
   drawerOpen: boolean;
 
   setScene: (s: Scene) => void;
+  resetSceneProgress: () => void;
   openPanel: (p: Panel) => void;
   closeDrawer: () => void;
   toggleDrawer: () => void;
@@ -32,10 +42,19 @@ interface StudioState {
 
 export const useStudio = create<StudioState>((set) => ({
   scene: "compose",
+  maxReached: "compose",
   panel: null,
   drawerOpen: false,
 
-  setScene: (s) => set({ scene: s }),
+  setScene: (s) =>
+    set((state) => ({
+      scene: s,
+      maxReached:
+        sceneIndex(s) > sceneIndex(state.maxReached) ? s : state.maxReached,
+    })),
+
+  /** Called by "Start a new story" — restart the progress rail too. */
+  resetSceneProgress: () => set({ scene: "compose", maxReached: "compose" }),
 
   openPanel: (p) => set({ panel: p, drawerOpen: true }),
 
@@ -48,3 +67,8 @@ export const useStudio = create<StudioState>((set) => ({
       panel: state.panel ?? "voices",
     })),
 }));
+
+/** Helper for components: can the user click this scene? */
+export function isSceneReachable(target: Scene, maxReached: Scene): boolean {
+  return sceneIndex(target) <= sceneIndex(maxReached);
+}

@@ -22,6 +22,7 @@ import { CinematicLoader } from "./cinematic-loader";
 import { VoicePreviewButton } from "./voice-library/voice-preview-button";
 import { AddVoiceModal } from "./voice-library/add-voice-modal";
 import {
+  deleteReferenceAudio,
   generateSpeech,
   uploadReferenceAudio,
 } from "@/services/voiceforge-client";
@@ -38,6 +39,7 @@ import { useAirResult } from "@/lib/air-result-store";
 import type {
   GenerationHistory,
   GenerationResult,
+  VoiceGender,
   VoiceLanguage,
 } from "@/types/voiceforge";
 import { cn } from "@/lib/utils";
@@ -89,6 +91,7 @@ export function SceneVoice() {
 
   const [script, setScript] = useState("");
   const [language, setLanguage] = useState<VoiceLanguage>("en");
+  const [presetGender, setPresetGender] = useState<VoiceGender>("female");
   const [selectedVoiceId, setSelectedVoiceId] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [stage, setStage] = useState<"idle" | "uploading" | "generating">("idle");
@@ -109,12 +112,14 @@ export function SceneVoice() {
     [allVoices, libLang],
   );
 
-  // Auto-select first available voice when language changes
+  // When language changes: if the currently-selected voice no longer matches
+  // (different language), reset to "no clone" so the user makes an explicit choice.
   useEffect(() => {
-    if (filtered.length === 0) {
+    if (
+      selectedVoiceId !== null &&
+      !filtered.find((v) => v.id === selectedVoiceId)
+    ) {
       setSelectedVoiceId(null);
-    } else if (!selectedVoiceId || !filtered.find((v) => v.id === selectedVoiceId)) {
-      setSelectedVoiceId(filtered[0].id);
     }
   }, [filtered, selectedVoiceId]);
 
@@ -139,13 +144,15 @@ export function SceneVoice() {
     }
 
     const voice = allVoices.find((v) => v.id === selectedVoiceId);
-    const profileGender = voice?.gender ?? "female";
+    // If a library voice is picked, its gender wins. Otherwise the user's
+    // explicit gender picker controls the preset broadcast.
+    const profileGender = voice?.gender ?? presetGender;
     const profileLang = voice?.language ?? libLang;
     const profileId = backendProfileFor(profileGender, profileLang);
 
     setGenerating(true);
 
-    // ─── Attempt cloning, if a library voice is picked ────────────────
+    // ─── Path A: Library voice picked → clone ────────────────────────
     let cloningSucceeded = false;
     if (voice) {
       try {
@@ -161,8 +168,7 @@ export function SceneVoice() {
         await uploadReferenceAudio(profileId, refFile, false);
         cloningSucceeded = true;
       } catch (err) {
-        // Cloning upload failed — we'll generate without re-uploading.
-        // Backend's last-known reference (or preset) handles the request.
+        // Cloning upload failed — fall through to preset.
         console.warn(
           "Reference upload failed — falling back to preset:",
           err,
@@ -171,6 +177,20 @@ export function SceneVoice() {
           "Cloning unavailable — using a preset voice for this take.",
           { duration: 5000 },
         );
+      }
+    }
+
+    // ─── Path B: No library voice → genuinely preset (no cloning) ─────
+    // Delete any leftover reference WAV in the backend's profile slot, so
+    // the engine factory routes to a preset voice (Voxtral for Hindi/Hinglish,
+    // Edge TTS for English). If the user EXPLICITLY didn't pick a voice,
+    // they don't want their previous clone bleeding through.
+    if (!voice) {
+      try {
+        setStage("uploading");
+        await deleteReferenceAudio(profileId);
+      } catch {
+        // 404 if no reference existed — that's the desired state, ignore.
       }
     }
 
@@ -290,19 +310,78 @@ export function SceneVoice() {
             onAdd={() => setAddOpen(true)}
             onOpenLibrary={() => openPanel("voices")}
           >
-            <p
-              className="text-[11px] mt-2"
-              style={{ color: "var(--srshti-ash)" }}
-            >
-              No library voice required — you can still click{" "}
-              <strong style={{ color: "var(--srshti-pearl)" }}>
-                Generate Broadcast
-              </strong>{" "}
-              below for a quick voiceover using a preset voice.
-            </p>
+            <div className="mt-4 pt-4 border-t" style={{ borderColor: "var(--srshti-steel)" }}>
+              <p
+                className="text-[11px] mb-2"
+                style={{ color: "var(--srshti-ash)" }}
+              >
+                Or generate a <strong style={{ color: "var(--srshti-pearl)" }}>
+                  quick voiceover
+                </strong> with a preset voice — no library needed.
+              </p>
+              <PresetGenderPicker
+                value={presetGender}
+                onChange={setPresetGender}
+              />
+            </div>
           </EmptyVoices>
         ) : (
           <div className="space-y-2">
+            {/* "No clone" option — always available */}
+            <button
+              type="button"
+              onClick={() => setSelectedVoiceId(null)}
+              className="w-full text-left rounded-xl border p-3 flex items-center gap-3 transition-all"
+              style={{
+                backgroundColor:
+                  selectedVoiceId === null
+                    ? "rgba(220, 38, 38, 0.08)"
+                    : "var(--srshti-steel)",
+                borderColor:
+                  selectedVoiceId === null
+                    ? "var(--srshti-signal)"
+                    : "var(--srshti-steel)",
+              }}
+              aria-pressed={selectedVoiceId === null}
+            >
+              <span
+                className="inline-flex items-center justify-center w-10 h-10 rounded-full"
+                style={{
+                  backgroundColor: "var(--srshti-stage)",
+                  color: "var(--srshti-pearl)",
+                  border: "1px solid var(--srshti-steel)",
+                }}
+                aria-hidden="true"
+              >
+                <Sparkles size={16} />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div
+                  className="font-semibold text-sm"
+                  style={{ color: "var(--srshti-bone)" }}
+                >
+                  Quick voiceover (no cloning)
+                </div>
+                <div
+                  className="text-[11px] font-mono mt-0.5"
+                  style={{ color: "var(--srshti-ash)" }}
+                >
+                  Uses a preset broadcast voice — no library reference needed
+                </div>
+                {selectedVoiceId === null && (
+                  <div className="mt-2">
+                    <PresetGenderPicker
+                      value={presetGender}
+                      onChange={(g) => {
+                        // prevent the outer button from receiving this click
+                        setPresetGender(g);
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            </button>
+
             {filtered.map((v) => {
               const active = v.id === selectedVoiceId;
               return (
@@ -419,6 +498,45 @@ export function SceneVoice() {
       </div>
 
       <AddVoiceModal open={addOpen} onClose={() => setAddOpen(false)} />
+    </div>
+  );
+}
+
+function PresetGenderPicker({
+  value,
+  onChange,
+}: {
+  value: VoiceGender;
+  onChange: (g: VoiceGender) => void;
+}) {
+  return (
+    <div
+      className="inline-flex rounded-md p-0.5"
+      style={{ backgroundColor: "var(--srshti-stage)" }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {(["female", "male"] as const).map((g) => {
+        const active = g === value;
+        return (
+          <button
+            key={g}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChange(g);
+            }}
+            className="px-3 py-1 text-[11px] uppercase tracking-wider rounded transition-colors"
+            style={{
+              backgroundColor: active
+                ? "var(--srshti-signal)"
+                : "transparent",
+              color: active ? "white" : "var(--srshti-pearl)",
+            }}
+          >
+            {g}
+          </button>
+        );
+      })}
     </div>
   );
 }

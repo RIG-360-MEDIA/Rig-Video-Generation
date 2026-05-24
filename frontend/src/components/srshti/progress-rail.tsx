@@ -8,7 +8,11 @@
  * Pending scenes show an outline. Clicking a completed/active scene jumps to it.
  */
 
-import { useStudio, type Scene } from "@/lib/studio-state";
+import {
+  isSceneReachable,
+  useStudio,
+  type Scene,
+} from "@/lib/studio-state";
 import { OnAirDot } from "./on-air-dot";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +23,9 @@ const SCENES: { id: Scene; label: string }[] = [
 ];
 
 export function ProgressRail() {
-  const { scene, setScene } = useStudio();
+  const scene = useStudio((s) => s.scene);
+  const maxReached = useStudio((s) => s.maxReached);
+  const setScene = useStudio((s) => s.setScene);
   const currentIndex = SCENES.findIndex((s) => s.id === scene);
 
   return (
@@ -28,18 +34,18 @@ export function ProgressRail() {
       aria-label="Studio progress"
     >
       {SCENES.map((s, i) => {
-        const completed = i < currentIndex;
-        const active = i === currentIndex;
-        const future = i > currentIndex;
+        const active = s.id === scene;
+        const reachable = isSceneReachable(s.id, maxReached);
+        const visited = i < currentIndex || (reachable && !active);
         return (
           <li key={s.id} className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => !future && setScene(s.id)}
-              disabled={future}
+              onClick={() => reachable && setScene(s.id)}
+              disabled={!reachable}
               className={cn(
                 "flex items-center gap-1.5 px-1 py-1 rounded transition-opacity focus-visible:outline-none focus-visible:ring-2",
-                future && "opacity-40 cursor-not-allowed",
+                !reachable && "opacity-40 cursor-not-allowed",
               )}
               style={{
                 // @ts-expect-error custom property
@@ -53,10 +59,10 @@ export function ProgressRail() {
                 <span
                   className="inline-block w-1.5 h-1.5 rounded-full"
                   style={{
-                    backgroundColor: completed
+                    backgroundColor: visited
                       ? "var(--srshti-bone)"
                       : "transparent",
-                    border: completed
+                    border: visited
                       ? "none"
                       : "1px solid var(--srshti-ash)",
                   }}
@@ -68,7 +74,7 @@ export function ProgressRail() {
                 style={{
                   color: active
                     ? "var(--srshti-bone)"
-                    : completed
+                    : visited
                     ? "var(--srshti-pearl)"
                     : "var(--srshti-ash)",
                 }}
