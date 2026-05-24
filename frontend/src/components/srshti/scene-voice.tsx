@@ -12,13 +12,12 @@
  * Hinglish UI choice uses the user's Hindi library voices.
  */
 
-import { useEffect, useMemo, useState } from "react";
-import { Loader2, Mic2, Plus, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Mic2, Plus, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { LanguageSelector } from "@/components/voice/language-selector";
-import { CinematicLoader } from "./cinematic-loader";
 import { VoicePreviewButton } from "./voice-library/voice-preview-button";
 import { AddVoiceModal } from "./voice-library/add-voice-modal";
 import {
@@ -96,6 +95,30 @@ export function SceneVoice() {
   const [generating, setGenerating] = useState(false);
   const [stage, setStage] = useState<"idle" | "uploading" | "generating">("idle");
   const [addOpen, setAddOpen] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Tick elapsed seconds while generating, so the UI shows real progress
+  // instead of a static "Encoding broadcast" for 9 minutes.
+  useEffect(() => {
+    if (!generating) {
+      setElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const tick = setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [generating]);
+
+  function handleCancel() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setGenerating(false);
+    setStage("idle");
+    toast("Cancelled.", { duration: 3000 });
+  }
 
   useEffect(() => {
     hydrate();
@@ -196,12 +219,17 @@ export function SceneVoice() {
 
     // ─── Generate ─────────────────────────────────────────────────────
     setStage("generating");
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const r = await generateSpeech({
-        text: script.trim(),
-        profile_id: profileId,
-        output_format: "wav",
-      });
+      const r = await generateSpeech(
+        {
+          text: script.trim(),
+          profile_id: profileId,
+          output_format: "wav",
+        },
+        controller.signal,
+      );
 
       // Make a synthetic "voice" record for history if the user generated
       // without picking a library entry.
@@ -232,14 +260,27 @@ export function SceneVoice() {
       );
       setScene("air");
     } catch (err) {
-      // Final failure — the resilient generateSpeech already retried once.
-      // Backend is genuinely unreachable. Inform the user clearly without
-      // alarming them; everything they typed is preserved.
-      toast.error(
-        "Couldn't reach the broadcast engines. Your script is saved — try again in a moment.",
-        { duration: 8000 },
-      );
+      // Distinguish cancellation from real failure
+      const isAbort =
+        controller.signal.aborted ||
+        (err instanceof Error &&
+          (err.name === "AbortError" || err.message.includes("aborted")));
+      if (isAbort) {
+        // Cancellation is already toasted by handleCancel; stay silent here.
+      } else {
+        // Final failure — generateSpeech already retried once.
+        // Tell the user honestly + suggest the most likely cause: long script.
+        const wordCount = script.trim().split(/\s+/).filter(Boolean).length;
+        const longScript = wordCount > 250;
+        toast.error(
+          longScript
+            ? `Generation didn't finish in time for this ${wordCount}-word script. Try breaking it into shorter segments, or generate again — your script is saved.`
+            : "Couldn't reach the broadcast engines. Your script is saved — try again in a moment.",
+          { duration: 9000 },
+        );
+      }
     } finally {
+      abortRef.current = null;
       setGenerating(false);
       setStage("idle");
     }
@@ -327,11 +368,23 @@ export function SceneVoice() {
           </EmptyVoices>
         ) : (
           <div className="space-y-2">
-            {/* "No clone" option — always available */}
-            <button
-              type="button"
+            {/*
+              "No clone" option — always available.
+              NOTE: rendered as a <div role="button"> (not <button>) so it can
+              host the nested PresetGenderPicker buttons without breaking HTML
+              validity (a <button> may not contain another <button>).
+            */}
+            <div
+              role="button"
+              tabIndex={0}
               onClick={() => setSelectedVoiceId(null)}
-              className="w-full text-left rounded-xl border p-3 flex items-center gap-3 transition-all"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setSelectedVoiceId(null);
+                }
+              }}
+              className="w-full text-left rounded-xl border p-3 flex items-center gap-3 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2"
               style={{
                 backgroundColor:
                   selectedVoiceId === null
@@ -341,6 +394,8 @@ export function SceneVoice() {
                   selectedVoiceId === null
                     ? "var(--srshti-signal)"
                     : "var(--srshti-steel)",
+                // @ts-expect-error custom property
+                "--tw-ring-color": "var(--srshti-signal)",
               }}
               aria-pressed={selectedVoiceId === null}
             >
@@ -369,18 +424,18 @@ export function SceneVoice() {
                   Uses a preset broadcast voice — no library reference needed
                 </div>
                 {selectedVoiceId === null && (
-                  <div className="mt-2">
+                  <div
+                    className="mt-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <PresetGenderPicker
                       value={presetGender}
-                      onChange={(g) => {
-                        // prevent the outer button from receiving this click
-                        setPresetGender(g);
-                      }}
+                      onChange={setPresetGender}
                     />
                   </div>
                 )}
               </div>
-            </button>
+            </div>
 
             {filtered.map((v) => {
               const active = v.id === selectedVoiceId;
@@ -455,20 +510,12 @@ export function SceneVoice() {
         )}
       </section>
 
-      {/* Loader */}
+      {/* Live progress while generating */}
       {generating && (
-        <CinematicLoader
-          stages={
-            stage === "uploading"
-              ? ["Uploading reference"]
-              : [
-                  "Routing to broadcast engine",
-                  "Generating voice",
-                  "Cloning the anchor",
-                  "Encoding broadcast",
-                ]
-          }
-          intervalMs={8000}
+        <GenerationProgress
+          stage={stage}
+          elapsedSec={elapsedSec}
+          onCancel={handleCancel}
         />
       )}
 
@@ -499,6 +546,93 @@ export function SceneVoice() {
 
       <AddVoiceModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
+  );
+}
+
+/**
+ * Live progress card while a broadcast is generating.
+ * - Shows the current stage and a cycling encouragement message
+ * - Live elapsed-time clock (so the user knows it's still working)
+ * - Cancel button that aborts the in-flight fetch immediately
+ *
+ * For very long scripts Fish S2 Pro can take many minutes; users panic
+ * without feedback. This component is the antidote.
+ */
+function GenerationProgress({
+  stage,
+  elapsedSec,
+  onCancel,
+}: {
+  stage: "idle" | "uploading" | "generating";
+  elapsedSec: number;
+  onCancel: () => void;
+}) {
+  // Cycle through reassuring messages — every 12 s past the first 6 s
+  const messages = [
+    "Routing to the best engine",
+    "Loading the broadcast model",
+    "Synthesising speech",
+    "Shaping the prosody",
+    "Encoding broadcast WAV",
+    "Final mastering pass",
+    "Still working — long scripts take a few minutes",
+    "Almost there",
+  ];
+  const msgIndex =
+    stage === "uploading"
+      ? 0
+      : Math.min(Math.floor(elapsedSec / 12), messages.length - 1);
+  const headline =
+    stage === "uploading" ? "Uploading reference" : messages[msgIndex];
+
+  const mm = Math.floor(elapsedSec / 60);
+  const ss = elapsedSec % 60;
+  const elapsedLabel = `${mm}:${ss.toString().padStart(2, "0")}`;
+
+  return (
+    <section
+      className="rounded-xl border p-4 flex items-center gap-4"
+      style={{
+        borderColor: "var(--srshti-steel)",
+        backgroundColor: "var(--srshti-charcoal)",
+      }}
+      role="status"
+      aria-live="polite"
+    >
+      <Loader2
+        size={20}
+        className="animate-spin shrink-0"
+        style={{ color: "var(--srshti-signal)" }}
+      />
+      <div className="flex-1 min-w-0">
+        <div
+          className="font-mono text-xs uppercase tracking-widest"
+          style={{ color: "var(--srshti-pearl)" }}
+        >
+          {headline}…
+        </div>
+        <div
+          className="text-[11px] mt-0.5 font-mono"
+          style={{ color: "var(--srshti-ash)" }}
+        >
+          elapsed {elapsedLabel}
+          {elapsedSec > 120 && " · long scripts may take several minutes"}
+        </div>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onCancel}
+        style={{
+          borderColor: "var(--srshti-steel)",
+          color: "var(--srshti-pearl)",
+          backgroundColor: "transparent",
+        }}
+      >
+        <X size={13} className="mr-1.5" />
+        Cancel
+      </Button>
+    </section>
   );
 }
 

@@ -70,17 +70,27 @@ export async function getVoices(): Promise<VoiceProfile[]> {
   return r.json();
 }
 
-// Resilience knobs for voice generation. The TTS engines can take 30–60 s
-// for long scripts; the upload+generate pair gets a 5-minute budget per
-// attempt with one automatic retry on network / 5xx failure.
-const GENERATE_TIMEOUT_MS = 300_000;       // 5 minutes per attempt
+// Resilience knobs for voice generation.
+//
+// A 3-minute spoken script generates at roughly real-time-factor 0.3 on
+// Fish S2 Pro — meaning ~9 minutes of compute. We give each attempt 30
+// minutes so even very long broadcasts finish without the frontend
+// pulling the plug too early. Backend has its own timeout; the user can
+// always click Cancel in the UI to bail out manually.
+const GENERATE_TIMEOUT_MS = 1_800_000;     // 30 minutes per attempt
 const GENERATE_RETRY_AFTER_MS = 2_000;
 
 async function generateOnce(
   req: GenerateRequest,
+  externalSignal?: AbortSignal,
 ): Promise<GenerationResult> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), GENERATE_TIMEOUT_MS);
+
+  // Bridge: if the caller aborts, propagate to our internal controller
+  const onAbort = () => controller.abort();
+  externalSignal?.addEventListener("abort", onAbort);
+
   try {
     const r = await fetch(`${BASE}/generate`, {
       method: "POST",
@@ -118,28 +128,37 @@ async function generateOnce(
     };
   } finally {
     clearTimeout(timeoutId);
+    externalSignal?.removeEventListener("abort", onAbort);
   }
 }
 
 /**
  * Resilient generateSpeech.
  *
- *   - 5-minute timeout per attempt (Fish S2 Pro can take a minute for long scripts)
+ *   - 30-minute timeout per attempt (Fish S2 Pro is ~0.3× real-time;
+ *     a 3-minute audio script needs ~9 minutes of compute, so generous
+ *     timeout is essential)
  *   - One automatic retry on network failure, timeout, or 5xx
+ *   - Caller-supplied AbortSignal lets the user cancel an in-flight request
  *   - Throws on 4xx (bad input — retry won't help)
+ *   - Throws AbortError if the caller cancels (caller should distinguish this
+ *     from a real failure)
  */
 export async function generateSpeech(
   req: GenerateRequest,
+  signal?: AbortSignal,
 ): Promise<GenerationResult> {
   try {
-    return await generateOnce(req);
+    return await generateOnce(req, signal);
   } catch (err) {
+    // User cancellation — do NOT retry
+    if (signal?.aborted) throw err;
     const status =
       err instanceof VoiceForgeError ? err.status : 0;
     const retryable = status === 0 || status >= 500;
     if (!retryable) throw err;
     await new Promise((r) => setTimeout(r, GENERATE_RETRY_AFTER_MS));
-    return await generateOnce(req);
+    return await generateOnce(req, signal);
   }
 }
 
