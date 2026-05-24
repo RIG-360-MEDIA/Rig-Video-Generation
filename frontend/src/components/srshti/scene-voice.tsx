@@ -2,26 +2,36 @@
 
 /**
  * Scene 2 — Voice.
- * Reads the pending script from localStorage (written by SceneCompose on
- * "Continue to Voice"), shows language + anchor picker, hands off to Scene Air
- * on successful generation.
+ * User picks a language, then chooses one of their saved Library voices
+ * (filtered by language). On Generate Broadcast:
+ *   1. Read the chosen voice's reference WAV from IndexedDB
+ *   2. POST it to the backend's matching profile slot via /clone-voice
+ *   3. POST /generate with that profile_id
+ *   4. Save the result to history + Scene Air
  *
- * Auto-saves every successful generation to localStorage history + in-memory
- * blob store (so /history can replay).
+ * Hinglish UI choice uses the user's Hindi library voices.
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Mic2 } from "lucide-react";
+import { Loader2, Mic2, Plus, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { LanguageSelector } from "@/components/voice/language-selector";
-import { VoiceProfileGrid } from "@/components/voice/voice-profile-grid";
 import { CinematicLoader } from "./cinematic-loader";
+import { VoicePreviewButton } from "./voice-library/voice-preview-button";
+import { AddVoiceModal } from "./voice-library/add-voice-modal";
 import {
   generateSpeech,
-  getVoices,
+  uploadReferenceAudio,
 } from "@/services/voiceforge-client";
+import { getRefBlob } from "@/lib/voice-library/db";
+import {
+  backendProfileFor,
+  libraryLanguageFor,
+  useVoiceLibrary,
+  type SavedVoice,
+} from "@/lib/voice-library/store";
 import { storeAudioBlob } from "@/lib/audio-store";
 import { useStudio } from "@/lib/studio-state";
 import { useAirResult } from "@/lib/air-result-store";
@@ -29,23 +39,23 @@ import type {
   GenerationHistory,
   GenerationResult,
   VoiceLanguage,
-  VoiceProfile,
 } from "@/types/voiceforge";
+import { cn } from "@/lib/utils";
 
 const SCRIPT_KEY = "studio:pending-script";
 const HISTORY_KEY = "voiceforge_history";
 
 function pushToHistory(
   r: GenerationResult,
-  p: VoiceProfile,
+  voice: SavedVoice,
   text: string,
 ): void {
   if (typeof window === "undefined") return;
   const item: GenerationHistory = {
     id: crypto.randomUUID(),
     timestamp: new Date().toISOString(),
-    profile_id: p.profile_id,
-    profile_display_name: p.display_name,
+    profile_id: voice.id,
+    profile_display_name: voice.displayName,
     language: r.language,
     text_preview: text.slice(0, 120),
     engine_used: r.engineUsed,
@@ -71,66 +81,87 @@ function pushToHistory(
 export function SceneVoice() {
   const setScene = useStudio((s) => s.setScene);
   const setResult = useAirResult((s) => s.setResult);
+  const openPanel = useStudio((s) => s.openPanel);
+
+  const hydrate = useVoiceLibrary((s) => s.hydrate);
+  const allVoices = useVoiceLibrary((s) => s.voices);
+  const markUsed = useVoiceLibrary((s) => s.markUsed);
 
   const [script, setScript] = useState("");
   const [language, setLanguage] = useState<VoiceLanguage>("en");
-  const [voices, setVoices] = useState<VoiceProfile[]>([]);
-  const [selectedProfile, setSelectedProfile] = useState<string | null>(null);
+  const [selectedVoiceId, setSelectedVoiceId] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
-  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [stage, setStage] = useState<"idle" | "uploading" | "generating">("idle");
+  const [addOpen, setAddOpen] = useState(false);
 
-  // Pull script from localStorage (set by SceneCompose)
+  useEffect(() => {
+    hydrate();
+  }, [hydrate]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     setScript((window.localStorage.getItem(SCRIPT_KEY) ?? "").trim());
   }, []);
 
-  // Load voices
-  useEffect(() => {
-    let alive = true;
-    getVoices()
-      .then((v) => alive && setVoices(v))
-      .catch((e) => alive && setLoadErr(String(e)));
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  // Hinglish broadcasts re-use the Hindi cloned voices.
-  // Map the picked language to the language of profiles we should show.
-  const profileLanguage = language === "hinglish" ? "hi" : language;
-
+  const libLang = libraryLanguageFor(language);
   const filtered = useMemo(
-    () => voices.filter((v) => v.language === profileLanguage),
-    [voices, profileLanguage],
+    () => allVoices.filter((v) => v.language === libLang),
+    [allVoices, libLang],
   );
 
-  // Auto-select first profile when language changes
+  // Auto-select first available voice when language changes
   useEffect(() => {
-    setSelectedProfile(filtered[0]?.profile_id ?? null);
-  }, [filtered]);
+    if (filtered.length === 0) {
+      setSelectedVoiceId(null);
+    } else if (!selectedVoiceId || !filtered.find((v) => v.id === selectedVoiceId)) {
+      setSelectedVoiceId(filtered[0].id);
+    }
+  }, [filtered, selectedVoiceId]);
 
   async function handleGenerate() {
     if (!script.trim()) {
       toast.error("No script to speak. Go back to Compose.");
       return;
     }
-    if (!selectedProfile) {
-      toast.error("Pick a voice first.");
+    const voice = allVoices.find((v) => v.id === selectedVoiceId);
+    if (!voice) {
+      toast.error("Pick a voice from your library first.");
       return;
     }
+
     setGenerating(true);
+    setStage("uploading");
     try {
+      // Step 1: pull the reference blob from IndexedDB
+      const blob = await getRefBlob(voice.id);
+      if (!blob) {
+        throw new Error(
+          "Reference audio missing from local storage. " +
+            "Open the Voices drawer and re-record this voice.",
+        );
+      }
+
+      // Step 2: upload to backend's matching profile slot
+      const profileId = backendProfileFor(voice.gender, voice.language);
+      const fileExt = blob.type.includes("webm") ? "webm" : "wav";
+      const refFile = new File([blob], `${voice.id}.${fileExt}`, {
+        type: blob.type || "audio/wav",
+      });
+      await uploadReferenceAudio(profileId, refFile, false);
+
+      // Step 3: generate
+      setStage("generating");
       const r = await generateSpeech({
         text: script.trim(),
-        profile_id: selectedProfile,
+        profile_id: profileId,
         output_format: "wav",
       });
-      const profile = voices.find((v) => v.profile_id === selectedProfile);
-      if (profile) pushToHistory(r, profile, script.trim());
+
+      pushToHistory(r, voice, script.trim());
+      markUsed(voice.id);
       setResult(r);
       toast.success(
-        `Generated ${r.durationSeconds.toFixed(1)}s of broadcast via ${r.engineUsed}`,
+        `Generated ${r.durationSeconds.toFixed(1)}s of broadcast in ${voice.displayName}'s voice`,
       );
       setScene("air");
     } catch (err) {
@@ -139,6 +170,7 @@ export function SceneVoice() {
       );
     } finally {
       setGenerating(false);
+      setStage("idle");
     }
   }
 
@@ -161,6 +193,7 @@ export function SceneVoice() {
         )}
       </header>
 
+      {/* Language */}
       <section>
         <h2
           className="text-xs uppercase tracking-widest mb-3 font-mono"
@@ -169,47 +202,143 @@ export function SceneVoice() {
           Language
         </h2>
         <LanguageSelector value={language} onChange={setLanguage} />
-      </section>
-
-      <section>
-        <h2
-          className="text-xs uppercase tracking-widest mb-3 font-mono"
-          style={{ color: "var(--srshti-ash)" }}
-        >
-          Anchor Voice
-        </h2>
-        {loadErr && (
+        {language === "hinglish" && (
           <p
-            className="text-xs font-mono"
-            style={{ color: "rgb(252, 165, 165)" }}
+            className="text-[11px] mt-2"
+            style={{ color: "var(--srshti-ash)" }}
           >
-            {loadErr}
+            Hinglish broadcasts use your Hindi library voices.
           </p>
         )}
-        <VoiceProfileGrid
-          profiles={filtered}
-          value={selectedProfile}
-          onChange={setSelectedProfile}
-        />
       </section>
 
+      {/* Library picker */}
+      <section>
+        <div className="flex items-center justify-between mb-3">
+          <h2
+            className="text-xs uppercase tracking-widest font-mono"
+            style={{ color: "var(--srshti-ash)" }}
+          >
+            Voice from your library
+          </h2>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setAddOpen(true)}
+            className="h-7"
+            style={{ color: "var(--srshti-pearl)" }}
+          >
+            <Plus size={13} className="mr-1" />
+            <span className="text-[11px]">Add voice</span>
+          </Button>
+        </div>
+
+        {filtered.length === 0 ? (
+          <EmptyVoices
+            language={libLang}
+            onAdd={() => setAddOpen(true)}
+            onOpenLibrary={() => openPanel("voices")}
+          />
+        ) : (
+          <div className="space-y-2">
+            {filtered.map((v) => {
+              const active = v.id === selectedVoiceId;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => setSelectedVoiceId(v.id)}
+                  className={cn(
+                    "w-full text-left rounded-xl border p-3 flex items-center gap-3 transition-all",
+                  )}
+                  style={{
+                    backgroundColor: active
+                      ? "rgba(220, 38, 38, 0.08)"
+                      : "var(--srshti-steel)",
+                    borderColor: active
+                      ? "var(--srshti-signal)"
+                      : "var(--srshti-steel)",
+                  }}
+                  aria-pressed={active}
+                >
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <VoicePreviewButton
+                      voiceId={v.id}
+                      label={v.displayName}
+                      size="md"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div
+                      className="font-semibold text-sm truncate"
+                      style={{ color: "var(--srshti-bone)" }}
+                    >
+                      {v.displayName}
+                    </div>
+                    <div
+                      className="text-[11px] font-mono mt-0.5 flex items-center gap-2"
+                      style={{ color: "var(--srshti-ash)" }}
+                    >
+                      <span className="uppercase">
+                        {v.gender}
+                      </span>
+                      <span>·</span>
+                      <span>
+                        {v.referenceDurationSeconds
+                          ? `${v.referenceDurationSeconds.toFixed(1)}s ref`
+                          : "ref"}
+                      </span>
+                      {v.useCount > 0 && (
+                        <>
+                          <span>·</span>
+                          <span>used {v.useCount}×</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {active && (
+                    <span
+                      className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full font-semibold"
+                      style={{
+                        backgroundColor: "var(--srshti-signal)",
+                        color: "white",
+                      }}
+                    >
+                      Selected
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Loader */}
       {generating && (
         <CinematicLoader
-          stages={[
-            "Routing to broadcast engine",
-            "Generating voice",
-            "Cloning the anchor",
-            "Encoding broadcast",
-          ]}
+          stages={
+            stage === "uploading"
+              ? ["Uploading reference"]
+              : [
+                  "Routing to broadcast engine",
+                  "Generating voice",
+                  "Cloning the anchor",
+                  "Encoding broadcast",
+                ]
+          }
           intervalMs={8000}
         />
       )}
 
+      {/* Generate */}
       <div className="flex justify-end pt-4">
         <Button
           size="lg"
           onClick={handleGenerate}
-          disabled={generating || !script || !selectedProfile}
+          disabled={
+            generating || !script || !selectedVoiceId || filtered.length === 0
+          }
           style={{
             backgroundColor: "var(--srshti-signal)",
             color: "white",
@@ -218,7 +347,7 @@ export function SceneVoice() {
           {generating ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Generating broadcast…
+              {stage === "uploading" ? "Uploading reference…" : "Generating broadcast…"}
             </>
           ) : (
             <>
@@ -226,6 +355,73 @@ export function SceneVoice() {
               Generate Broadcast
             </>
           )}
+        </Button>
+      </div>
+
+      <AddVoiceModal open={addOpen} onClose={() => setAddOpen(false)} />
+    </div>
+  );
+}
+
+function EmptyVoices({
+  language,
+  onAdd,
+  onOpenLibrary,
+}: {
+  language: "en" | "hi";
+  onAdd: () => void;
+  onOpenLibrary: () => void;
+}) {
+  return (
+    <div
+      className="rounded-xl border border-dashed py-8 px-5 text-center space-y-3"
+      style={{
+        borderColor: "var(--srshti-steel)",
+        backgroundColor: "var(--srshti-stage)",
+      }}
+    >
+      <Sparkles
+        size={20}
+        className="mx-auto"
+        style={{ color: "var(--srshti-signal)" }}
+      />
+      <div>
+        <p
+          className="text-sm"
+          style={{ color: "var(--srshti-pearl)" }}
+        >
+          No {language === "en" ? "English" : "Hindi"} voices in your library yet.
+        </p>
+        <p
+          className="text-xs mt-1"
+          style={{ color: "var(--srshti-ash)" }}
+        >
+          Record or upload a 10–60 s reference of any anchor to start.
+        </p>
+      </div>
+      <div className="flex items-center justify-center gap-2">
+        <Button
+          size="sm"
+          onClick={onAdd}
+          style={{
+            backgroundColor: "var(--srshti-signal)",
+            color: "white",
+          }}
+        >
+          <Plus size={13} className="mr-1.5" />
+          Add voice
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={onOpenLibrary}
+          style={{
+            borderColor: "var(--srshti-steel)",
+            color: "var(--srshti-pearl)",
+            backgroundColor: "transparent",
+          }}
+        >
+          Open Library
         </Button>
       </div>
     </div>
