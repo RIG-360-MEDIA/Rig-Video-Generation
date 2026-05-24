@@ -84,6 +84,9 @@ log = logging.getLogger("voxtral_server")
 MODEL_NAME: str = "mistralai/Voxtral-4B-TTS-2603"
 SAMPLE_RATE: int = 24_000           # Voxtral output sample rate
 MAX_TOKENS: int = 2500
+# Cap VRAM usage so Fish S2 Pro can fit alongside us on a 24 GB RTX 4090.
+# 0.5 = ~12 GB which matches Voxtral-4B's actual requirement; rest goes to Fish.
+GPU_MEMORY_UTILIZATION: float = 0.5
 GEN_LOCK = threading.Lock()         # serialise generations → bounded VRAM
 
 LLM: Optional[Omni] = None
@@ -194,8 +197,18 @@ def _startup() -> None:
     log.info("Tokenizer loaded in %.1fs", time.time() - t0)
 
     t0 = time.time()
-    LLM = Omni(model=MODEL_NAME)
-    log.info("Voxtral model loaded in %.1fs", time.time() - t0)
+    # CRITICAL: gpu_memory_utilization caps Voxtral's VRAM grab to ~12 GB
+    # of the RTX 4090's 24 GB. This leaves room for Fish S2 Pro to load
+    # concurrently. Without this, Omni() takes ~80%+ of the GPU and OOMs Fish.
+    LLM = Omni(
+        model=MODEL_NAME,
+        gpu_memory_utilization=GPU_MEMORY_UTILIZATION,
+    )
+    log.info(
+        "Voxtral model loaded in %.1fs (gpu_memory_utilization=%.2f)",
+        time.time() - t0,
+        GPU_MEMORY_UTILIZATION,
+    )
 
     AVAILABLE_VOICES = _scan_voices_dir()
     log.info("Available voices (%d): %s", len(AVAILABLE_VOICES), AVAILABLE_VOICES)
