@@ -118,55 +118,106 @@ export function SceneVoice() {
     }
   }, [filtered, selectedVoiceId]);
 
+  /**
+   * Fail-safe ladder for voice generation:
+   *
+   *   1. If user selected a library voice, try cloning:
+   *      a. Upload the reference to the matching backend slot (auto-retries once)
+   *      b. Generate with that profile (auto-retries once)
+   *   2. If cloning fails OR no library voice selected, fall through to
+   *      preset-voice generation using the matching backend profile WITHOUT
+   *      uploading a new reference (the backend's engine_factory will route to
+   *      the best available engine, including Edge TTS as final fallback).
+   *
+   * The user is never blocked by a missing voice library or a flaky cloning
+   * engine — there is always a path to audio.
+   */
   async function handleGenerate() {
     if (!script.trim()) {
       toast.error("No script to speak. Go back to Compose.");
       return;
     }
+
     const voice = allVoices.find((v) => v.id === selectedVoiceId);
-    if (!voice) {
-      toast.error("Pick a voice from your library first.");
-      return;
-    }
+    const profileGender = voice?.gender ?? "female";
+    const profileLang = voice?.language ?? libLang;
+    const profileId = backendProfileFor(profileGender, profileLang);
 
     setGenerating(true);
-    setStage("uploading");
-    try {
-      // Step 1: pull the reference blob from IndexedDB
-      const blob = await getRefBlob(voice.id);
-      if (!blob) {
-        throw new Error(
-          "Reference audio missing from local storage. " +
-            "Open the Voices drawer and re-record this voice.",
+
+    // ─── Attempt cloning, if a library voice is picked ────────────────
+    let cloningSucceeded = false;
+    if (voice) {
+      try {
+        setStage("uploading");
+        const blob = await getRefBlob(voice.id);
+        if (!blob) {
+          throw new Error("Reference audio missing from local storage");
+        }
+        const fileExt = blob.type.includes("webm") ? "webm" : "wav";
+        const refFile = new File([blob], `${voice.id}.${fileExt}`, {
+          type: blob.type || "audio/wav",
+        });
+        await uploadReferenceAudio(profileId, refFile, false);
+        cloningSucceeded = true;
+      } catch (err) {
+        // Cloning upload failed — we'll generate without re-uploading.
+        // Backend's last-known reference (or preset) handles the request.
+        console.warn(
+          "Reference upload failed — falling back to preset:",
+          err,
+        );
+        toast(
+          "Cloning unavailable — using a preset voice for this take.",
+          { duration: 5000 },
         );
       }
+    }
 
-      // Step 2: upload to backend's matching profile slot
-      const profileId = backendProfileFor(voice.gender, voice.language);
-      const fileExt = blob.type.includes("webm") ? "webm" : "wav";
-      const refFile = new File([blob], `${voice.id}.${fileExt}`, {
-        type: blob.type || "audio/wav",
-      });
-      await uploadReferenceAudio(profileId, refFile, false);
-
-      // Step 3: generate
-      setStage("generating");
+    // ─── Generate ─────────────────────────────────────────────────────
+    setStage("generating");
+    try {
       const r = await generateSpeech({
         text: script.trim(),
         profile_id: profileId,
         output_format: "wav",
       });
 
-      pushToHistory(r, voice, script.trim());
-      markUsed(voice.id);
+      // Make a synthetic "voice" record for history if the user generated
+      // without picking a library entry.
+      const histVoice: SavedVoice =
+        voice ??
+        ({
+          id: profileId,
+          displayName: `Quick voiceover · ${profileGender} ${profileLang.toUpperCase()}`,
+          language: profileLang as "en" | "hi",
+          gender: profileGender,
+          referenceFileName: "",
+          referenceMimeType: "",
+          referenceSizeBytes: 0,
+          referenceDurationSeconds: null,
+          createdAt: new Date().toISOString(),
+          lastUsedAt: null,
+          useCount: 0,
+        } as SavedVoice);
+
+      pushToHistory(r, histVoice, script.trim());
+      if (voice) markUsed(voice.id);
       setResult(r);
+
       toast.success(
-        `Generated ${r.durationSeconds.toFixed(1)}s of broadcast in ${voice.displayName}'s voice`,
+        cloningSucceeded
+          ? `Generated ${r.durationSeconds.toFixed(1)}s in ${voice!.displayName}'s voice`
+          : `Generated ${r.durationSeconds.toFixed(1)}s via ${r.engineUsed}`,
       );
       setScene("air");
     } catch (err) {
+      // Final failure — the resilient generateSpeech already retried once.
+      // Backend is genuinely unreachable. Inform the user clearly without
+      // alarming them; everything they typed is preserved.
       toast.error(
-        err instanceof Error ? err.message : "Voice generation failed",
+        "Couldn't reach the broadcast engines. Your script is saved — try again in a moment.",
+        { duration: 8000 },
       );
     } finally {
       setGenerating(false);
@@ -238,7 +289,18 @@ export function SceneVoice() {
             language={libLang}
             onAdd={() => setAddOpen(true)}
             onOpenLibrary={() => openPanel("voices")}
-          />
+          >
+            <p
+              className="text-[11px] mt-2"
+              style={{ color: "var(--srshti-ash)" }}
+            >
+              No library voice required — you can still click{" "}
+              <strong style={{ color: "var(--srshti-pearl)" }}>
+                Generate Broadcast
+              </strong>{" "}
+              below for a quick voiceover using a preset voice.
+            </p>
+          </EmptyVoices>
         ) : (
           <div className="space-y-2">
             {filtered.map((v) => {
@@ -336,9 +398,7 @@ export function SceneVoice() {
         <Button
           size="lg"
           onClick={handleGenerate}
-          disabled={
-            generating || !script || !selectedVoiceId || filtered.length === 0
-          }
+          disabled={generating || !script}
           style={{
             backgroundColor: "var(--srshti-signal)",
             color: "white",
@@ -367,10 +427,12 @@ function EmptyVoices({
   language,
   onAdd,
   onOpenLibrary,
+  children,
 }: {
   language: "en" | "hi";
   onAdd: () => void;
   onOpenLibrary: () => void;
+  children?: React.ReactNode;
 }) {
   return (
     <div
@@ -424,6 +486,7 @@ function EmptyVoices({
           Open Library
         </Button>
       </div>
+      {children}
     </div>
   );
 }

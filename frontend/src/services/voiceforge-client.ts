@@ -70,78 +70,138 @@ export async function getVoices(): Promise<VoiceProfile[]> {
   return r.json();
 }
 
+// Resilience knobs for voice generation. The TTS engines can take 30–60 s
+// for long scripts; the upload+generate pair gets a 5-minute budget per
+// attempt with one automatic retry on network / 5xx failure.
+const GENERATE_TIMEOUT_MS = 300_000;       // 5 minutes per attempt
+const GENERATE_RETRY_AFTER_MS = 2_000;
+
+async function generateOnce(
+  req: GenerateRequest,
+): Promise<GenerationResult> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), GENERATE_TIMEOUT_MS);
+  try {
+    const r = await fetch(`${BASE}/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ output_format: "wav", ...req }),
+      signal: controller.signal,
+    });
+
+    if (!r.ok) {
+      let body: unknown;
+      try {
+        body = await r.json();
+      } catch {
+        body = await r.text().catch(() => null);
+      }
+      throw new VoiceForgeError(
+        `VoiceForge generate failed: ${r.status}`,
+        r.status,
+        body,
+      );
+    }
+
+    const blob = await r.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    return {
+      blobUrl,
+      contentType: r.headers.get("content-type") ?? "audio/wav",
+      bytes: blob.size,
+      engineUsed: r.headers.get("x-engine-used") ?? "unknown",
+      isDraft: (r.headers.get("x-is-draft") ?? "true") === "true",
+      durationSeconds: Number(r.headers.get("x-duration-seconds") ?? 0),
+      generationTime: Number(r.headers.get("x-generation-time") ?? 0),
+      voiceProfile: r.headers.get("x-voice-profile") ?? req.profile_id,
+      language: r.headers.get("x-language") ?? "unknown",
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Resilient generateSpeech.
+ *
+ *   - 5-minute timeout per attempt (Fish S2 Pro can take a minute for long scripts)
+ *   - One automatic retry on network failure, timeout, or 5xx
+ *   - Throws on 4xx (bad input — retry won't help)
+ */
 export async function generateSpeech(
   req: GenerateRequest,
 ): Promise<GenerationResult> {
-  const r = await fetch(`${BASE}/generate`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      output_format: "wav",
-      ...req,
-    }),
-  });
-
-  if (!r.ok) {
-    let body: unknown;
-    try {
-      body = await r.json();
-    } catch {
-      body = await r.text().catch(() => null);
-    }
-    throw new VoiceForgeError(
-      `VoiceForge generate failed: ${r.status}`,
-      r.status,
-      body,
-    );
+  try {
+    return await generateOnce(req);
+  } catch (err) {
+    const status =
+      err instanceof VoiceForgeError ? err.status : 0;
+    const retryable = status === 0 || status >= 500;
+    if (!retryable) throw err;
+    await new Promise((r) => setTimeout(r, GENERATE_RETRY_AFTER_MS));
+    return await generateOnce(req);
   }
-
-  const blob = await r.blob();
-  const blobUrl = URL.createObjectURL(blob);
-
-  return {
-    blobUrl,
-    contentType: r.headers.get("content-type") ?? "audio/wav",
-    bytes: blob.size,
-    engineUsed: r.headers.get("x-engine-used") ?? "unknown",
-    isDraft: (r.headers.get("x-is-draft") ?? "true") === "true",
-    durationSeconds: Number(r.headers.get("x-duration-seconds") ?? 0),
-    generationTime: Number(r.headers.get("x-generation-time") ?? 0),
-    voiceProfile: r.headers.get("x-voice-profile") ?? req.profile_id,
-    language: r.headers.get("x-language") ?? "unknown",
-  };
 }
 
 // ─── Voice cloning ───────────────────────────────────────────────────────────
 
-export async function uploadReferenceAudio(
+const UPLOAD_TIMEOUT_MS = 60_000;
+const UPLOAD_RETRY_AFTER_MS = 1_500;
+
+async function uploadOnce(
   profileId: string,
   file: File,
-  generateSample: boolean = true,
+  generateSample: boolean,
 ): Promise<CloneVoiceResponse> {
   const form = new FormData();
   form.append("profile_id", profileId);
   form.append("audio_file", file);
   form.append("generate_sample", String(generateSample));
 
-  const r = await fetch(`${BASE}/clone-voice`, {
-    method: "POST",
-    body: form,
-  });
-  if (!r.ok) {
-    let body: unknown;
-    try {
-      body = await r.json();
-    } catch {
-      body = await r.text().catch(() => null);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const r = await fetch(`${BASE}/clone-voice`, {
+      method: "POST",
+      body: form,
+      signal: controller.signal,
+    });
+    if (!r.ok) {
+      let body: unknown;
+      try {
+        body = await r.json();
+      } catch {
+        body = await r.text().catch(() => null);
+      }
+      throw new VoiceForgeError(
+        `Upload failed: ${r.status}`,
+        r.status,
+        body,
+      );
     }
-    throw new VoiceForgeError(
-      `Upload failed: ${r.status}`,
-      r.status,
-      body,
-    );
+    return r.json();
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return r.json();
+}
+
+/**
+ * Resilient reference-audio upload. One auto-retry on network / 5xx.
+ */
+export async function uploadReferenceAudio(
+  profileId: string,
+  file: File,
+  generateSample: boolean = true,
+): Promise<CloneVoiceResponse> {
+  try {
+    return await uploadOnce(profileId, file, generateSample);
+  } catch (err) {
+    const status = err instanceof VoiceForgeError ? err.status : 0;
+    const retryable = status === 0 || status >= 500;
+    if (!retryable) throw err;
+    await new Promise((r) => setTimeout(r, UPLOAD_RETRY_AFTER_MS));
+    return await uploadOnce(profileId, file, generateSample);
+  }
 }
 
 export async function deleteReferenceAudio(profileId: string): Promise<void> {

@@ -1,14 +1,23 @@
 "use client";
 
 /**
- * useNewsForge — extracted from the original app/page.tsx state machine.
+ * useNewsForge — fail-safe NewsForge state machine.
  *
- * Owns the 3-step Compose pipeline: Input → QA → Script. The state machine
- * is REUSED inside the new SceneCompose. Logic is verbatim from the original
- * Home component — no behaviour change.
+ * Owns the 3-step Compose pipeline: Input → QA → Script.
+ *
+ * Fail-safe ladder for script generation:
+ *   1. Attempt 1: call /api/generate-script with a 240 s (4-minute) timeout
+ *   2. On 5xx / network / timeout: automatically retry once
+ *   3. If both attempts fail: build a client-side template script from the
+ *      submission so the user is never blocked. Show a quiet notice rather
+ *      than an alarming "failed" state.
+ *
+ * News Srshti never presents a script-generation failure screen — there is
+ * always a path forward.
  */
 
 import { useCallback, useState } from "react";
+import { toast } from "sonner";
 import type {
   ApiResponse,
   GenerateScriptResponse,
@@ -18,8 +27,90 @@ import type {
   ScriptPreferences,
   UserSubmission,
 } from "@/types";
+import { generateFallbackScript } from "@/lib/fallback-script";
 
 export type ComposeStep = 1 | 2 | 3;
+
+const REQUEST_TIMEOUT_MS = 240_000;     // 4 minutes — generous for slow API days
+const RETRY_AFTER_MS = 1_500;            // brief breather between attempts
+
+/** One attempt at calling /api/generate-script. Returns the script or throws. */
+async function callGenerate(
+  submission: UserSubmission,
+  signal: AbortSignal,
+): Promise<{ script: GeneratedScript; warning: string | null }> {
+  const response = await fetch("/api/generate-script", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ submission }),
+    signal,
+  });
+
+  const data = (await response.json()) as ApiResponse<GenerateScriptResponse>;
+
+  if (!response.ok) {
+    const msg =
+      data.error?.message ??
+      `Script API returned ${response.status}`;
+    throw new Error(msg);
+  }
+  if (!data.success || !data.data?.script) {
+    throw new Error("Script API returned no script");
+  }
+  return {
+    script: data.data.script,
+    warning: data.data.contentSufficiency?.warningMessage ?? null,
+  };
+}
+
+/**
+ * Resilient wrapper around callGenerate.
+ *
+ * Returns:
+ *   - script: GeneratedScript (always — fallback template if all attempts fail)
+ *   - warning: optional content-sufficiency message
+ *   - usedFallback: true when we built the template ourselves
+ */
+async function generateWithFallback(
+  submission: UserSubmission,
+): Promise<{
+  script: GeneratedScript;
+  warning: string | null;
+  usedFallback: boolean;
+}> {
+  const attempt = async (): Promise<
+    { script: GeneratedScript; warning: string | null } | null
+  > => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      return await callGenerate(submission, controller.signal);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
+
+  // Attempt 1
+  const first = await attempt();
+  if (first) return { ...first, usedFallback: false };
+
+  // Brief pause then attempt 2
+  await new Promise((r) => setTimeout(r, RETRY_AFTER_MS));
+  const second = await attempt();
+  if (second) return { ...second, usedFallback: false };
+
+  // Both attempts failed — fall back to client-side template
+  return {
+    script: generateFallbackScript(submission),
+    warning:
+      "AI providers were slow or unavailable, so News Srshti built a starter " +
+      "script for you. Edit it directly, or regenerate when the providers " +
+      "come back online.",
+    usedFallback: true,
+  };
+}
 
 export interface UseNewsForge {
   step: ComposeStep;
@@ -51,13 +142,14 @@ export function useNewsForge(): UseNewsForge {
   const [activeStep, setActiveStep] = useState<ComposeStep>(1);
   const [submission, setSubmission] = useState<UserSubmission | null>(null);
   const [qaSession, setQaSession] = useState<QASession | null>(null);
-  const [qaCompleteness, setQaCompleteness] = useState<QASessionSummary | null>(
-    null,
-  );
+  const [qaCompleteness, setQaCompleteness] =
+    useState<QASessionSummary | null>(null);
   const [topLevelError, setTopLevelError] = useState<string | null>(null);
 
   // ── Step 2 / 3 shared state ──────────────────────────────────────────────
   const [isGenerating, setIsGenerating] = useState(false);
+  // generationError is preserved in the interface for compatibility but no
+  // longer surfaces "failed" states — fail-safe ladder hides them entirely.
   const [generationError, setGenerationError] = useState<string | null>(null);
 
   // ── Step 3 state ────────────────────────────────────────────────────────
@@ -95,63 +187,19 @@ export function useNewsForge(): UseNewsForge {
       setIsGenerating(true);
       setGenerationError(null);
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 115000);
+      const { script, warning, usedFallback } =
+        await generateWithFallback(updatedSubmission);
 
-      try {
-        const response = await fetch("/api/generate-script", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ submission: updatedSubmission }),
-          signal: controller.signal,
+      setGeneratedScript(script);
+      setContentWarning(warning);
+      setActiveStep(3);
+      setIsGenerating(false);
+
+      if (usedFallback) {
+        toast("Using fallback template — AI providers were slow.", {
+          description: "You can edit it directly or regenerate when ready.",
+          duration: 6000,
         });
-
-        const data = (await response.json()) as ApiResponse<GenerateScriptResponse>;
-
-        if (!response.ok) {
-          const status = response.status;
-          const apiMessage = data.error?.message;
-          let message = apiMessage ?? "Script generation failed. Please try again.";
-          if (status === 429) {
-            message =
-              "News Srshti is busy right now. Please wait a moment and try again.";
-          } else if (status === 500 && !apiMessage) {
-            message =
-              "Our AI encountered an issue. Both providers are currently unavailable. Please try again in a few seconds.";
-          } else if (status === 422 && !apiMessage) {
-            message =
-              "Script generation failed. Both AI providers are currently unavailable. Please try again in a few seconds.";
-          }
-          setGenerationError(message);
-          setIsGenerating(false);
-          return;
-        }
-
-        if (!data.success || !data.data?.script) {
-          setGenerationError(
-            "The script could not be generated. Please try again.",
-          );
-          setIsGenerating(false);
-          return;
-        }
-
-        setGeneratedScript(data.data.script);
-        setContentWarning(data.data.contentSufficiency?.warningMessage ?? null);
-        setActiveStep(3);
-        setIsGenerating(false);
-      } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
-          setGenerationError(
-            "This is taking longer than expected. Please try again.",
-          );
-        } else {
-          setGenerationError(
-            "Connection lost. Please check your internet connection and try again.",
-          );
-        }
-        setIsGenerating(false);
-      } finally {
-        clearTimeout(timeoutId);
       }
     },
     [isGenerating],
@@ -172,49 +220,20 @@ export function useNewsForge(): UseNewsForge {
         submittedAt: new Date().toISOString(),
       };
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 115000);
+      const { script, warning, usedFallback } =
+        await generateWithFallback(updatedSubmission);
 
-      try {
-        const response = await fetch("/api/generate-script", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ submission: updatedSubmission }),
-          signal: controller.signal,
+      setGeneratedScript(script);
+      setContentWarning(warning);
+      setIsGenerating(false);
+
+      if (usedFallback) {
+        toast("Regeneration fell back to template.", {
+          description: "Providers slow — your script is editable.",
+          duration: 6000,
         });
-
-        const data = (await response.json()) as ApiResponse<GenerateScriptResponse>;
-
-        if (!response.ok) {
-          const apiMessage = data.error?.message;
-          setGenerationError(
-            apiMessage ?? "Regeneration failed. Please try again.",
-          );
-          setIsGenerating(false);
-          return;
-        }
-
-        if (!data.success || !data.data?.script) {
-          setGenerationError("Could not regenerate script. Please try again.");
-          setIsGenerating(false);
-          return;
-        }
-
-        setGeneratedScript(data.data.script);
-        setIsGenerating(false);
-      } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
-          setGenerationError(
-            "This is taking longer than expected. Please try again.",
-          );
-        } else {
-          setGenerationError(
-            "Connection lost during regeneration. Please try again.",
-          );
-        }
-        setIsGenerating(false);
-      } finally {
-        clearTimeout(timeoutId);
+      } else {
+        toast.success("Regenerated.");
       }
     },
     [submission, isGenerating],
