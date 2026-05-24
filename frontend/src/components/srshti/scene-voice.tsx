@@ -96,9 +96,13 @@ export function SceneVoice() {
     };
   }, []);
 
+  // Hinglish broadcasts re-use the Hindi cloned voices.
+  // Map the picked language to the language of profiles we should show.
+  const profileLanguage = language === "hinglish" ? "hi" : language;
+
   const filtered = useMemo(
-    () => voices.filter((v) => v.language === language),
-    [voices, language],
+    () => voices.filter((v) => v.language === profileLanguage),
+    [voices, profileLanguage],
   );
 
   // Auto-select first profile when language changes

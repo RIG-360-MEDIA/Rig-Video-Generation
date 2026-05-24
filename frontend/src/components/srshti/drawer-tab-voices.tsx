@@ -82,17 +82,31 @@ export function DrawerTabVoices() {
     );
   }
 
+  // Hide hinglish profiles from the manager — they re-use the Hindi
+  // cloned voices automatically when the user picks Hinglish in SceneVoice.
+  const managedProfiles = voices.filter((v) => v.language !== "hinglish");
+
   return (
-    <div className="grid grid-cols-1 gap-3">
-      {voices.map((profile) => (
-        <VoiceProfileManagerCard
-          key={profile.profile_id}
-          profile={profile}
-          onChange={refresh}
-          isPlaying={playingId === profile.profile_id}
-          onTogglePlay={() => togglePlay(profile.profile_id)}
-        />
-      ))}
+    <div className="space-y-4">
+      <p
+        className="text-xs leading-relaxed"
+        style={{ color: "var(--srshti-ash)" }}
+      >
+        Manage the cloned reference for each anchor voice. Hinglish
+        broadcasts automatically use the matching Hindi voice — no separate
+        upload needed.
+      </p>
+      <div className="grid grid-cols-1 gap-3">
+        {managedProfiles.map((profile) => (
+          <VoiceProfileManagerCard
+            key={profile.profile_id}
+            profile={profile}
+            onChange={refresh}
+            isPlaying={playingId === profile.profile_id}
+            onTogglePlay={() => togglePlay(profile.profile_id)}
+          />
+        ))}
+      </div>
     </div>
   );
 }
