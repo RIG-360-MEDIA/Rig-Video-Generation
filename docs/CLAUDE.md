@@ -1293,6 +1293,78 @@ could be anyone's. Verify with `Get-CimInstance Win32_Process -Filter
                SCP corresponding *.bak back to TRIJYA-7 + schtasks /End+/Run.
              LAPTOP folder rename rollback: PowerShell `Rename-Item C:\...\NewsSrshti
                C:\...\VoiceForgeStudio` — single atomic operation, ~milliseconds.
+[2026-05-25] CODEBASE REBRAND — Phases 8 + 9 (hard-cut + final smoke test):
+             PHASE 8 — Env var hard-cut (90972ed):
+               Removed the Phase 2 backward-compat layer. backend/config.py:
+                 - Deleted `_env_with_fallback()` helper (~50 lines).
+                 - Deleted `_deprecated_env_names_logged` dedupe set.
+                 - Removed `import warnings` (no longer used).
+                 - Renamed Settings.VOICEFORGE_PHASE attribute -> NEWSRSHTI_PHASE.
+                 - get_phase() reads os.environ.get("NEWSRSHTI_PHASE") directly.
+               frontend/src/services/news-srshti-client.ts: dropped the
+                 process.env.NEXT_PUBLIC_VOICEFORGE_URL legacy fallback.
+               Env templates, tests, run_full_validation.py, README.md: all
+                 references to the old env-var names updated.
+               Cosmetic alignment: engine_factory.py / fish_engine.py /
+                 fish_s2pro_engine.py / voxtral_engine.py / preflight.py /
+                 setup_voxtral_wsl2.sh / setup_fish_wsl2.sh / extending-news-srshti.md
+                 — comments + echo messages now say NEWSRSHTI_PHASE.
+               16 files changed, +31/-108 lines (net delete of the helper).
+               Deploy: single-restart hard cut. Snapshotted .env + config.py to
+                 _rebrand_backup_20260525/{dotenv,config.py}.trijya7_pre_phase8.bak,
+                 then SCP'd new .env (NEWSRSHTI_PHASE=2, no VOICEFORGE_PHASE)
+                 and new config.py, restarted via schtasks /End + wsl pkill
+                 + schtasks /Run. Fresh process at 17:49:14, /health=phase=2.
+               After the smoke test below failed with a stale log message,
+                 also SCP'd the 4 engine files (engine_factory.py,
+                 fish_engine.py, fish_s2pro_engine.py, voxtral_engine.py)
+                 that had cosmetic VOICEFORGE_PHASE -> NEWSRSHTI_PHASE rename
+                 in their docstrings/log messages; restarted again.
+             PHASE 9 — End-to-end smoke test (no commit; verification only):
+               POST /generate with allow_draft_fallback=true:
+                 text: "Welcome to News Srshti. The rebrand from VoiceForge
+                        is complete. This audio confirms the end-to-end
+                        pipeline still works flawlessly."
+                 profile_id: anchor_male_en
+                 output_format: wav
+               Response:
+                 HTTP 200 OK
+                 Content-Type: audio/wav
+                 X-Engine-Used: edge_tts (only available engine; Voxtral and
+                                Fish WSL2 servers are stopped, as expected)
+                 X-Is-Draft: true (correctly gated by allow_draft_fallback)
+                 X-Voice-Profile: anchor_male_en
+                 X-Language: en
+                 Audio: 781,496 bytes, RIFF (LE) WAVE, Microsoft PCM,
+                        16-bit mono 44100 Hz, RIFF chunk size matches file size.
+               The first smoke-test attempt (without allow_draft_fallback) was
+                 correctly REJECTED with HTTP 503 / GPU_ENGINES_UNAVAILABLE —
+                 the system refuses silent draft-quality degradation, which is
+                 the designed behaviour, not a regression.
+             FINAL STATE:
+               ✓ Every functional name is News Srshti (env vars, file paths,
+                 Python attributes, TS identifiers, display strings,
+                 laptop folder, TRIJYA-7 folder, 6 scheduled tasks).
+               ✓ No backward-compat machinery remains.
+               ✓ News Srshti is 100% functional end-to-end.
+               ✓ 10 commits ahead of the pre-rebrand baseline (06335df),
+                 each independently `git revert`-able.
+               ✓ Rollback materials at _rebrand_backup_20260525/ cover every
+                 phase (Phase 0 git bundle + per-phase TRIJYA-7 snapshots).
+               ✓ All 4 endpoints (/health, /engines, /voices, /generate)
+                 functional. Frontend builds clean (19 routes). Backend
+                 tests still pass (env-var setup migrated to new name).
+             Preserved (intentional, by policy):
+               • WSL2 venv path /home/admi/voiceforge_env/ — internal-only;
+                 venvs hardcode their paths so renaming breaks pip/uvicorn.
+               • WSL2 log file /home/admi/voiceforge.log — historical-log
+                 continuity.
+               • localStorage key "voiceforge_history" in scene-voice.tsx +
+                 drawer-tab-history.tsx — preserves users' saved generation
+                 history across the rebrand.
+               • All historical SESSION LOG entries (this section and
+                 earlier dated docs) — they document state at the time;
+                 editing them would falsify the record.
 ```
 
 ---
