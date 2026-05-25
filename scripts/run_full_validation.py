@@ -166,8 +166,8 @@ def _detect_phase() -> int:
     if env_path.exists():
         for line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
             line = line.strip()
-            if line.startswith("VOICEFORGE_PHASE"):
-                m = re.match(r"VOICEFORGE_PHASE\s*=\s*(\d)", line)
+            if line.startswith("NEWSRSHTI_PHASE"):
+                m = re.match(r"NEWSRSHTI_PHASE\s*=\s*(\d)", line)
                 if m:
                     return int(m.group(1))
     return 1

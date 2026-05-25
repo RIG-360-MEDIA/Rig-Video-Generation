@@ -31,7 +31,7 @@ from unittest.mock import patch
 
 # Force a deterministic environment BEFORE importing the module under
 # test. We re-enable per test by patching get_settings() return values.
-os.environ.setdefault("VOICEFORGE_PHASE", "2")
+os.environ.setdefault("NEWSRSHTI_PHASE", "2")
 os.environ.setdefault("ON_DEMAND_LIFECYCLE_ENABLED", "true")
 os.environ.setdefault("LIFECYCLE_IDLE_SECONDS", "300")
 

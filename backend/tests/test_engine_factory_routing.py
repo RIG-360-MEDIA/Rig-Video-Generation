@@ -25,7 +25,7 @@ import unittest
 
 # Force a known phase BEFORE importing config/engine_factory, so the
 # routing chain is deterministic regardless of any .env file present.
-os.environ.setdefault("VOICEFORGE_PHASE", "2")
+os.environ.setdefault("NEWSRSHTI_PHASE", "2")
 
 # Match the Phase-2 default chain exactly so we don't depend on .env.
 os.environ.setdefault("ENGINE_ENGLISH_PRIMARY", "fish_s2_pro_v2")

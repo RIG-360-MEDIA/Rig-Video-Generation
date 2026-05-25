@@ -16,7 +16,7 @@ REQUIREMENTS:
   - WSL2 installed and Ubuntu running on TRIJYA-7
   - vLLM-Omni installed inside WSL2 (run setup_voxtral_wsl2.sh once)
   - Voxtral server started: bash /mnt/c/NewsSrshti/scripts/start_voxtral.sh
-  - VOICEFORGE_PHASE=2 set in server/.env
+  - NEWSRSHTI_PHASE=2 set in server/.env
 
 TRADE-OFFS:
   + Broadcast-quality Hindi and Hinglish output

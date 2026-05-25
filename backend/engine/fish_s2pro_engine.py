@@ -29,7 +29,7 @@ REQUIREMENTS:
   - WSL2 installed and Ubuntu running on TRIJYA-7
   - Fish S2 Pro installed in ~/s2pro_env and model in ~/fish-speech-s2pro/
   - S2 Pro server started: bash ~/start_s2pro_bg.sh (inside WSL2)
-  - VOICEFORGE_PHASE=2 set in server/.env
+  - NEWSRSHTI_PHASE=2 set in server/.env
 
 API (identical schema to Fish 1.5 / fish_engine.py):
   TTS generation: POST /v1/tts  { "text": "...", "references": [], ... }

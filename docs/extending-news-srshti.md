@@ -285,7 +285,7 @@ Everything in this list can be tuned per deployment without recompiling:
 
 | Env var | Effect |
 |---|---|
-| `VOICEFORGE_PHASE` | `1` = legacy XTTS-only, `2` = full GPU lineup |
+| `NEWSRSHTI_PHASE` | `1` = legacy XTTS-only, `2` = full GPU lineup |
 | `ON_DEMAND_LIFECYCLE_ENABLED` | `true` = on-demand load/unload, `false` = always-on |
 | `ENGINE_ENGLISH_PRIMARY`, `ENGINE_HINDI_PRIMARY`, `ENGINE_HINGLISH_PRIMARY` | Per-language primary engine |
 | `ENGINE_FALLBACK`, `ENGINE_EMERGENCY` | Global fallback + emergency engines |
@@ -302,7 +302,7 @@ Everything in this list can be tuned per deployment without recompiling:
 | `AUDIO_TARGET_SAMPLE_RATE`, `AUDIO_MIN_SAMPLE_RATE` | Audio processing sample rate |
 | `AUDIO_SILENCE_RMS_THRESHOLD` | Silence detection threshold |
 | `CORS_ORIGINS` | Frontend origins allowed to call the backend |
-| `NEXT_PUBLIC_VOICEFORGE_URL` | Frontend's backend URL |
+| `NEXT_PUBLIC_NEWSRSHTI_URL` | Frontend's backend URL |
 
 A full deployment swap (new GPU host, new WSL distro, new TTS engine
 versions) is just editing `backend/.env`. No code touches.

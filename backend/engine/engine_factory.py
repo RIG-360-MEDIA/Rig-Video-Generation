@@ -92,17 +92,17 @@ class EngineFactory:
     ) -> BaseTTSEngine:
         """THE MAIN METHOD — return the best available engine for a request.
 
-        Implements the full routing + fallback chain based on VOICEFORGE_PHASE
+        Implements the full routing + fallback chain based on NEWSRSHTI_PHASE
         and engine availability at the moment of the call.
 
         Routing chain (broadcast-first, draft-gated):
             If voice_profile is provided AND reference audio exists on disk:
                 fish_s2_pro (voice cloning for any language) → language fallback
 
-            Phase 1 (VOICEFORGE_PHASE=1):
+            Phase 1 (NEWSRSHTI_PHASE=1):
                 xtts_v2 → (edge_tts only when allow_draft_fallback=True)
 
-            Phase 2 (VOICEFORGE_PHASE=2):
+            Phase 2 (NEWSRSHTI_PHASE=2):
                 English:   fish_s2_pro → xtts_v2 → (edge_tts gated)
                 Hindi:     voxtral_tts → xtts_v2 → (edge_tts gated)
                 Hinglish:  voxtral_tts → xtts_v2 → (edge_tts gated)
@@ -283,7 +283,7 @@ class EngineFactory:
             f"No available TTS engine{cloning_note} for language "
             f"'{lang_value}' (phase={get_phase()}){gating_note}. "
             f"Tried: {candidates}. "
-            f"Check TRIJYA-7 connectivity and VOICEFORGE_PHASE setting."
+            f"Check TRIJYA-7 connectivity and NEWSRSHTI_PHASE setting."
         )
 
     @classmethod

@@ -121,7 +121,7 @@ def _check_backend_tests(repo_root: Path) -> Tuple[str, str]:
 
 
 def _check_env_present(repo_root: Path) -> Tuple[str, str]:
-    """The .env in production should set VOICEFORGE_PHASE and engine flags."""
+    """The .env in production should set NEWSRSHTI_PHASE and engine flags."""
     env_path = repo_root / "backend" / ".env"
     if not env_path.exists():
         # Acceptable — config defaults are Phase 1 safe — but warn.

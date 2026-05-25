@@ -27,7 +27,7 @@ REQUIREMENTS:
   - WSL2 installed and Ubuntu running on TRIJYA-7
   - fish-speech installed inside WSL2 (run setup_fish_wsl2.sh once)
   - Fish server started: bash /mnt/c/NewsSrshti/scripts/start_fish.sh
-  - VOICEFORGE_PHASE=2 set in server/.env
+  - NEWSRSHTI_PHASE=2 set in server/.env
 
 TRADE-OFFS:
   + #1 global English TTS quality (TTS-Arena2 ranked)

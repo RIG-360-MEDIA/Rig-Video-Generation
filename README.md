@@ -102,7 +102,6 @@ NewsSrshti/                     ← laptop project folder (renamed from
 cd frontend
 cp .env.example .env.local
 # Edit .env.local — set GEMINI_API_KEY, GROQ_API_KEY, NEXT_PUBLIC_NEWSRSHTI_URL
-# (NEXT_PUBLIC_VOICEFORGE_URL also still works for backward compat — Phase 8 hard-cut pending)
 ```
 
 ### 2. Install + start the frontend
