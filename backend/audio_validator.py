@@ -77,6 +77,13 @@ class AudioValidator:
     """
 
     # ── Quality thresholds ────────────────────────────────────────────────────
+    #
+    # All numeric thresholds are read from config.get_settings() at instance
+    # creation time, so a deployment can tighten or relax them via env vars
+    # (AUDIO_MIN_DURATION_SECONDS, AUDIO_MAX_FILE_SIZE_BYTES, etc.) without
+    # editing any code. The class-level fallback values below match the
+    # original hardcoded defaults exactly for backward compatibility with
+    # tests and any caller that instantiates without going through config.
     MIN_DURATION_SECONDS: float = 10.0
     MAX_DURATION_SECONDS: float = 60.0
     MIN_FILE_SIZE_BYTES:  int   = 50_000        # 50 KB
@@ -90,6 +97,31 @@ class AudioValidator:
     _WARN_SHORT_DURATION:    float = 15.0   # seconds — cloning may be poor
     _WARN_LONG_DURATION:     float = 45.0   # seconds — longer than needed
     _WARN_LOW_SAMPLE_RATE:   int   = 22050  # Hz — will be resampled
+
+    def __init__(self) -> None:
+        """Construct an AudioValidator whose thresholds reflect the current
+        deployment's environment settings.
+
+        Each threshold is loaded from ``config.get_settings()`` and assigned
+        to ``self.<NAME>``, shadowing the class-level default. Code paths
+        that read ``self.MIN_DURATION_SECONDS`` etc. transparently pick up
+        the env-driven value. Class-level constants are kept as documented
+        fallbacks for unit tests that instantiate without env overrides.
+        """
+        try:
+            from config import get_settings  # noqa: PLC0415 — deferred to avoid a top-level import cycle
+            s = get_settings()
+        except Exception:
+            # If config can't be loaded (e.g. ad-hoc CLI use), keep the class
+            # defaults. The AudioValidator must never fail to construct.
+            return
+        self.MIN_DURATION_SECONDS = s.AUDIO_MIN_DURATION_SECONDS
+        self.MAX_DURATION_SECONDS = s.AUDIO_MAX_DURATION_SECONDS
+        self.MIN_FILE_SIZE_BYTES = s.AUDIO_MIN_FILE_SIZE_BYTES
+        self.MAX_FILE_SIZE_BYTES = s.AUDIO_MAX_FILE_SIZE_BYTES
+        self.TARGET_SAMPLE_RATE = s.AUDIO_TARGET_SAMPLE_RATE
+        self.MIN_SAMPLE_RATE = s.AUDIO_MIN_SAMPLE_RATE
+        self.SILENCE_THRESHOLD = s.AUDIO_SILENCE_RMS_THRESHOLD
 
     # ── Public API ────────────────────────────────────────────────────────────
 

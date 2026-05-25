@@ -27,6 +27,18 @@ import { detectScriptLanguage } from "@/lib/language-detect";
 
 const SCRIPT_KEY = "studio:pending-script";
 const SCRIPT_LANG_KEY = "studio:pending-script-language";
+// Speaker gender the script was written for. Set on the compose→voice
+// hand-off; the voice scene reads this once to default the picker AND to
+// detect a mismatch if the user later picks a voice of the opposite
+// gender (which would be grammatically wrong in Hindi/Hinglish).
+const SCRIPT_GENDER_KEY = "studio:pending-script-gender";
+// The Compose-form tone (e.g. "Investigative", "Urgent / Breaking") the
+// LLM was told to write in. Carried through to the Voice scene so the
+// /generate request gets a matching tone_preset, which drives both
+// Fish's tag prefix AND the speech director's style_intent inference.
+// Without this, the speech sounds "neutral" regardless of what tone
+// the user picked on Compose — defeating the whole point of asking.
+const SCRIPT_TONE_KEY = "studio:pending-script-tone";
 
 export function SceneCompose() {
   const nf = useNewsForge();
@@ -55,6 +67,20 @@ export function SceneCompose() {
             ? nfLang
             : detected;
       window.localStorage.setItem(SCRIPT_LANG_KEY, finalLang);
+
+      // Persist the speaker gender the script was written for, so the
+      // voice scene can default the picker AND warn on later mismatch.
+      // Falls back to "male" only when the field was genuinely missing on
+      // the submission (matches the script-generator's unspecified-speaker
+      // convention).
+      const submissionGender =
+        nf.submission?.preferences.speakerGender ?? "male";
+      window.localStorage.setItem(SCRIPT_GENDER_KEY, submissionGender);
+
+      // Persist the tone so the speech matches the script's register.
+      const submissionTone =
+        nf.submission?.preferences.tone ?? "Neutral / Informational";
+      window.localStorage.setItem(SCRIPT_TONE_KEY, submissionTone);
     }
     setScene("voice");
   }

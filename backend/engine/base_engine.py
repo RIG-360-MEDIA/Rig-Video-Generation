@@ -83,6 +83,16 @@ class UnsupportedLanguageError(Exception):
 # All enums inherit from str so they serialise to JSON naturally
 # and compare equal to their string values (e.g. EngineType.EDGE_TTS == "edge_tts")
 
+# ═══════════════════════════════════════════════════════════════════════════
+# EXTENSION POINT — Registering a new TTS engine
+# ═══════════════════════════════════════════════════════════════════════════
+# To wire in a new engine, the steps are:
+#   1. Add a value to EngineType below (e.g. MY_TTS = "my_tts")
+#   2. Add a row to _ENGINE_REGISTRY in engine_factory.py
+#   3. (Optional) Add a subprocess spec in engine_subprocess.py
+# See docs/extending-news-srshti.md §2.1 for the full recipe.
+# ═══════════════════════════════════════════════════════════════════════════
+
 class EngineType(str, Enum):
     """Identifies which TTS engine is in use.
     Values must match the strings in voice profile JSON engine_preference lists
@@ -94,6 +104,20 @@ class EngineType(str, Enum):
     FISH_S2_PRO    = "fish_s2_pro"      # Fish 1.5 — English primary, port 8092
     FISH_S2_PRO_V2 = "fish_s2_pro_v2"  # Fish S2 Pro — all languages, port 8093
 
+
+# ═══════════════════════════════════════════════════════════════════════════
+# EXTENSION POINT — Adding a new broadcast language
+# ═══════════════════════════════════════════════════════════════════════════
+# To add (say) Spanish:
+#   1. Add SPANISH = "es" below
+#   2. Add ENGINE_SPANISH_PRIMARY in config.py
+#   3. Add voice profiles in backend/voice_profiles/ (anchor_male_es.json
+#      and anchor_female_es.json)
+#   4. Add Spanish to the frontend ScriptLanguage union + LANGUAGE_WPM table
+#   5. Add a Spanish section to the BROADCAST_SYSTEM_PROMPT in
+#      frontend/src/services/script-generator.ts
+# See docs/extending-news-srshti.md §2.2 for the full recipe.
+# ═══════════════════════════════════════════════════════════════════════════
 
 class Language(str, Enum):
     """Supported language codes.
@@ -248,6 +272,20 @@ class GenerationRequest:
     output_format: OutputFormat = OutputFormat.WAV
     tone_preset: Optional[str] = None   # e.g. "professional", "calm", "breaking_news"
     manual_tags: Optional[str] = None   # e.g. "[slow] [emphasis]"
+
+    # ─── Determinism + quality knobs (Task #64-67) ────────────────────────
+    # When seed is non-None, every engine that supports seeded sampling
+    # uses it — so the same (script, voice, style, seed) tuple produces
+    # the same audio every time. The API computes a deterministic seed
+    # from a hash of the request fingerprint; callers can override.
+    seed: Optional[int] = None
+
+    # Fish-only fine-grained sampling parameters. Tuned per style for
+    # broadcast quality. Engines that don't consume these silently
+    # ignore them — additive, never breaks the existing API contract.
+    inference_temperature: Optional[float] = None
+    inference_top_p: Optional[float] = None
+    inference_repetition_penalty: Optional[float] = None
 
 
 @dataclass

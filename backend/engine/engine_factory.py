@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 import threading
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from engine.base_engine import (
     BaseTTSEngine,
@@ -88,29 +88,37 @@ class EngineFactory:
         language: Language,
         require_cloning: bool = False,
         voice_profile: Optional[VoiceProfile] = None,
+        allow_draft_fallback: bool = False,
     ) -> BaseTTSEngine:
         """THE MAIN METHOD — return the best available engine for a request.
 
         Implements the full routing + fallback chain based on VOICEFORGE_PHASE
         and engine availability at the moment of the call.
 
-        Routing chain:
+        Routing chain (broadcast-first, draft-gated):
             If voice_profile is provided AND reference audio exists on disk:
                 fish_s2_pro (voice cloning for any language) → language fallback
 
             Phase 1 (VOICEFORGE_PHASE=1):
-                xtts_v2 → edge_tts
+                xtts_v2 → (edge_tts only when allow_draft_fallback=True)
 
             Phase 2 (VOICEFORGE_PHASE=2):
-                English:   fish_s2_pro → xtts_v2 → edge_tts
-                Hindi:     voxtral_tts → xtts_v2 → edge_tts
-                Hinglish:  voxtral_tts → xtts_v2 → edge_tts
+                English:   fish_s2_pro → xtts_v2 → (edge_tts gated)
+                Hindi:     voxtral_tts → xtts_v2 → (edge_tts gated)
+                Hinglish:  voxtral_tts → xtts_v2 → (edge_tts gated)
 
-        Edge TTS caveats:
-            - is_available() always returns True (no GPU needed)
-            - supports_voice_cloning() returns False
-            - If require_cloning=True, edge_tts is skipped entirely
-            - GenerationResult.is_draft is True when edge_tts is used
+        Edge TTS gating policy:
+            Edge TTS produces noticeably lower-quality "draft" audio and has
+            no voice-cloning support. By policy, Edge is NEVER the silent
+            fallback. It is only used when:
+              1. require_cloning=False (Edge cannot clone), AND
+              2. allow_draft_fallback=True (caller has explicitly opted in)
+
+            When both broadcast-quality engines (primary + XTTS) are
+            unavailable and Edge is gated off, this method raises
+            EngineNotAvailableError. The API layer translates that into a
+            structured 503 response so the frontend can surface a "wait
+            and retry" prompt or offer an explicit draft-mode button.
 
         Args:
             language: The Language enum value for this request.
@@ -118,6 +126,10 @@ class EngineFactory:
             voice_profile: Optional VoiceProfile — enables reference-audio-first
                 routing. When provided and reference audio exists on disk,
                 always routes to Fish S2 Pro regardless of language.
+            allow_draft_fallback: If True, Edge TTS becomes the last-resort
+                engine when no broadcast-quality engine is available. If
+                False (default), Edge is skipped and EngineNotAvailableError
+                is raised so the caller can prompt the user explicitly.
 
         Returns:
             The first available BaseTTSEngine in the routing chain.
@@ -208,6 +220,18 @@ class EngineFactory:
                 )
                 continue
 
+            # Gate Edge TTS behind explicit opt-in (broadcast-quality default).
+            # Edge sounds noticeably worse than Fish/XTTS/Voxtral; the user
+            # should consciously accept a draft instead of silently receiving
+            # one when the GPU engines are merely temporarily unavailable.
+            if is_emergency and not allow_draft_fallback:
+                logger.info(
+                    "Skipping '%s' (emergency engine) — allow_draft_fallback=False. "
+                    "Caller must explicitly opt in to draft-quality Edge TTS.",
+                    engine_name,
+                )
+                continue
+
             # Attempt to load the engine (lazy import inside get_engine)
             try:
                 engine_type = EngineType(engine_name)
@@ -243,9 +267,21 @@ class EngineFactory:
 
         # All candidates exhausted
         cloning_note = " with voice cloning support" if require_cloning else ""
+        # When Edge was excluded by policy (not by require_cloning), the error
+        # message is shaped so the API layer can detect this case and surface
+        # an "opt-in to draft" prompt to the user instead of a generic 503.
+        gpu_engines_down = (
+            not allow_draft_fallback and not require_cloning
+        )
+        gating_note = (
+            " — broadcast-quality engines unavailable; "
+            "Edge TTS draft is gated behind allow_draft_fallback=True"
+            if gpu_engines_down
+            else ""
+        )
         raise EngineNotAvailableError(
             f"No available TTS engine{cloning_note} for language "
-            f"'{lang_value}' (phase={get_phase()}). "
+            f"'{lang_value}' (phase={get_phase()}){gating_note}. "
             f"Tried: {candidates}. "
             f"Check TRIJYA-7 connectivity and VOICEFORGE_PHASE setting."
         )
@@ -314,6 +350,54 @@ class EngineFactory:
 
     # ── Private helpers ───────────────────────────────────────────────────────
 
+    # ═════════════════════════════════════════════════════════════════════════
+    # EXTENSION POINT — Adding a new TTS engine
+    # ═════════════════════════════════════════════════════════════════════════
+    #
+    # The engine registry below is the declarative single source of truth for
+    # every engine News Srshti can route to. To add a new engine:
+    #
+    #   1. Implement a subclass of BaseTTSEngine in
+    #      engine/<your_engine>_engine.py
+    #   2. Add a new value to the EngineType enum in engine/base_engine.py
+    #   3. Add ONE entry to _ENGINE_REGISTRY below — module path, class
+    #      name, and a one-line install hint surfaced in error messages
+    #   4. If the engine needs subprocess management (start/stop/health
+    #      via WSL or a scheduled task), add an _EngineSpec in
+    #      engine/engine_subprocess.py
+    #   5. If the engine should be a routing primary for a language, set
+    #      ENGINE_<LANG>_PRIMARY env var in server/.env
+    #
+    # No other file changes required. The factory, lifecycle, fallback
+    # chain, /engines status reporting, and tests all pick up the new
+    # engine automatically. Adding a 6th, 7th, or Nth engine is the same
+    # one-row pattern.
+    # ═════════════════════════════════════════════════════════════════════════
+
+    _ENGINE_REGISTRY: "Dict[str, Tuple[str, str, str]]" = {
+        # EngineType.value: (module path, class name, install hint)
+        EngineType.EDGE_TTS.value:        (
+            "engine.edge_engine", "EdgeTTSEngine",
+            "Run pip install edge-tts.",
+        ),
+        EngineType.XTTS_V2.value:         (
+            "engine.xtts_engine", "XTTSEngine",
+            "Run pip install TTS and confirm the model files are present.",
+        ),
+        EngineType.VOXTRAL_TTS.value:     (
+            "engine.voxtral_engine", "VoxtralEngine",
+            "Requires WSL2 + vLLM-Omni serving Voxtral on $VOXTRAL_PORT.",
+        ),
+        EngineType.FISH_S2_PRO.value:     (
+            "engine.fish_engine", "FishEngine",
+            "Retired in favour of Fish S2 Pro V2 — kept only for legacy port 8092.",
+        ),
+        EngineType.FISH_S2_PRO_V2.value:  (
+            "engine.fish_s2pro_engine", "FishS2ProEngine",
+            "Requires the fish-speech S2-Pro API server on $FISH_S2PRO_PORT.",
+        ),
+    }
+
     @classmethod
     def _create_engine(cls, engine_type: EngineType) -> BaseTTSEngine:
         """Lazy-import and instantiate the correct engine class.
@@ -323,6 +407,8 @@ class EngineFactory:
           - Placeholder engines (not yet implemented) don't crash startup
           - Engines with missing pip dependencies don't crash startup
           - Only the requested engine's dependencies are imported
+
+        Driven entirely by _ENGINE_REGISTRY — see EXTENSION POINT above.
 
         Args:
             engine_type: Which engine type to instantiate.
@@ -335,48 +421,19 @@ class EngineFactory:
                 This includes: placeholder files, ImportError (missing dep),
                 or any error raised by the engine's __init__.
         """
-        if engine_type == EngineType.EDGE_TTS:
-            try:
-                from engine.edge_engine import EdgeTTSEngine  # noqa: PLC0415
-                return EdgeTTSEngine()
-            except (ImportError, Exception) as exc:
-                raise EngineNotAvailableError(
-                    f"Edge TTS engine could not be loaded: {exc}. "
-                    f"(Built in P3 — run pip install edge-tts first.)"
-                ) from exc
-
-        elif engine_type == EngineType.XTTS_V2:
-            try:
-                from engine.xtts_engine import XTTSEngine  # noqa: PLC0415
-                return XTTSEngine()
-            except (ImportError, Exception) as exc:
-                raise EngineNotAvailableError(
-                    f"XTTS v2 engine could not be loaded: {exc}. "
-                    f"(Built in P4 — run pip install TTS first.)"
-                ) from exc
-
-        elif engine_type == EngineType.VOXTRAL_TTS:
-            try:
-                from engine.voxtral_engine import VoxtralEngine  # noqa: PLC0415
-                return VoxtralEngine()
-            except (ImportError, Exception) as exc:
-                raise EngineNotAvailableError(
-                    f"Voxtral TTS engine could not be loaded: {exc}. "
-                    f"(Built in P12 — requires Phase 2 with vLLM-Omni in WSL2.)"
-                ) from exc
-
-        elif engine_type == EngineType.FISH_S2_PRO_V2:
-            try:
-                from engine.fish_s2pro_engine import FishS2ProEngine  # noqa: PLC0415
-                return FishS2ProEngine()
-            except (ImportError, Exception) as exc:
-                raise EngineNotAvailableError(
-                    f"Fish S2 Pro V2 engine could not be loaded: {exc}. "
-                    f"(Requires port 8093 — run bash ~/start_s2pro_bg.sh in WSL2.)"
-                ) from exc
-
-        else:
+        entry = cls._ENGINE_REGISTRY.get(engine_type.value)
+        if entry is None:
             raise EngineNotAvailableError(
                 f"Unknown engine type: '{engine_type}'. "
-                f"Valid types: {[t.value for t in EngineType]}"
+                f"Registered: {sorted(cls._ENGINE_REGISTRY)}. "
+                f"To add an engine, see the EXTENSION POINT comment in engine_factory.py."
             )
+        module_path, class_name, install_hint = entry
+        try:
+            module = __import__(module_path, fromlist=[class_name])
+            engine_class = getattr(module, class_name)
+            return engine_class()
+        except (ImportError, Exception) as exc:
+            raise EngineNotAvailableError(
+                f"{class_name} could not be loaded: {exc}. ({install_hint})"
+            ) from exc

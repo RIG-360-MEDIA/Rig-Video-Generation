@@ -9,6 +9,7 @@ import type {
   ActiveEngineInfo,
   CloneVoiceResponse,
   GenerateRequest,
+  GenerateUnavailableDetail,
   GenerationResult,
   VoiceForgeEngine,
   VoiceForgeHealth,
@@ -19,7 +20,7 @@ const BASE =
   process.env.NEXT_PUBLIC_VOICEFORGE_URL?.replace(/\/$/, "") ??
   "http://localhost:8000";
 
-class VoiceForgeError extends Error {
+export class VoiceForgeError extends Error {
   status: number;
   body: unknown;
   constructor(message: string, status: number, body: unknown) {
@@ -28,6 +29,41 @@ class VoiceForgeError extends Error {
     this.status = status;
     this.body = body;
   }
+}
+
+/**
+ * If `err` is a 503 from /generate carrying our structured GPU-unavailable
+ * payload, return the parsed detail. Otherwise return null.
+ *
+ * Use this in the UI layer to branch: if non-null and code is
+ * GPU_ENGINES_UNAVAILABLE, show the wait/retry/draft modal. If null,
+ * treat as a regular error.
+ */
+export function parseUnavailableDetail(
+  err: unknown,
+): GenerateUnavailableDetail | null {
+  if (!(err instanceof VoiceForgeError)) return null;
+  if (err.status !== 503) return null;
+  // FastAPI wraps the structured detail inside { detail: {...} }
+  const body = err.body as { detail?: unknown } | null;
+  const detail = body?.detail;
+  if (
+    detail &&
+    typeof detail === "object" &&
+    "code" in detail &&
+    (detail as { code?: unknown }).code === "GPU_ENGINES_UNAVAILABLE"
+  ) {
+    return detail as GenerateUnavailableDetail;
+  }
+  if (
+    detail &&
+    typeof detail === "object" &&
+    "code" in detail &&
+    (detail as { code?: unknown }).code === "NO_ENGINE_AVAILABLE"
+  ) {
+    return detail as GenerateUnavailableDetail;
+  }
+  return null;
 }
 
 async function safeFetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -163,11 +199,19 @@ export async function generateSpeech(
       err instanceof VoiceForgeError ? err.status : 0;
     const networkOr5xx = status === 0 || status >= 500;
 
-    // Auto-retry ONLY if the failure was quick (transient blip) AND retryable.
+    // Never auto-retry the structured "GPU engines unavailable" 503 — that
+    // payload is user-actionable (wait / retry manually / opt in to draft).
+    // Silently retrying would defeat the explicit-consent design.
+    const isGpuUnavailable = parseUnavailableDetail(err) !== null;
+
+    // Auto-retry ONLY if the failure was quick (transient blip) AND retryable
+    // AND not the user-actionable GPU-unavailable case.
     // If we already burned 14 minutes on the first attempt, retrying would
     // just double the wait; surface the failure now so the user can act.
     const eligibleForRetry =
-      networkOr5xx && elapsedMs < QUICK_FAIL_THRESHOLD_MS;
+      networkOr5xx &&
+      elapsedMs < QUICK_FAIL_THRESHOLD_MS &&
+      !isGpuUnavailable;
 
     if (!eligibleForRetry) throw err;
 
@@ -254,4 +298,84 @@ export async function getActiveEngine(
   return r.json();
 }
 
-export { VoiceForgeError, BASE as VOICEFORGE_BASE };
+// ─── On-demand engine pre-warm ───────────────────────────────────────────────
+
+/**
+ * Possible response statuses from POST /prewarm. The shape mirrors the
+ * backend's PrewarmResponse model.
+ */
+export type PrewarmStatus = "ready" | "failed" | "disabled";
+
+export interface PrewarmResult {
+  status: PrewarmStatus;
+  engine: string | null;
+  reason: string | null;
+}
+
+/**
+ * Ask the backend to bring a TTS engine on stage in advance of a
+ * /generate call. Used by the Voice scene the moment the user picks
+ * voice intent (cloned-vs-preset, library voice, etc.) so engine
+ * cold-start overlaps with the user's reading / editing time.
+ *
+ * The call is safe in every deployment:
+ *   - When the on-demand lifecycle is enabled on the backend, this
+ *     actually triggers a load. The UI shows "Warming up…" while in
+ *     flight and the next /generate sees zero cold-start.
+ *   - When the lifecycle is disabled (legacy always-on engines), the
+ *     backend returns status='disabled' immediately. The UI suppresses
+ *     the warming indicator in that case — no observable difference.
+ *
+ * NEVER throws. Network failures resolve to a synthetic
+ * { status: "failed", reason: ... } so callers don't need a try/catch.
+ *
+ * @param engine The engine identifier, matching the backend EngineType
+ *   enum values: 'fish_s2_pro_v2' | 'voxtral_tts' | 'xtts_v2'.
+ *   Edge TTS doesn't need warming and shouldn't be passed.
+ * @param signal Caller-supplied AbortSignal for cancellation (e.g. if
+ *   the user switches voice mid-warmup, the previous prewarm can be
+ *   aborted to avoid wasting a load on the wrong engine).
+ */
+export async function prewarmEngine(
+  engine: string,
+  signal?: AbortSignal,
+): Promise<PrewarmResult> {
+  // Per-attempt cap. Voxtral takes ~30 s cold; we give 45 s of slack.
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 50_000);
+  const onAbort = () => controller.abort();
+  signal?.addEventListener("abort", onAbort);
+
+  try {
+    const r = await fetch(`${BASE}/prewarm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ engine, timeout_s: 45 }),
+      signal: controller.signal,
+    });
+
+    if (!r.ok) {
+      return {
+        status: "failed",
+        engine,
+        reason: `prewarm HTTP ${r.status}`,
+      };
+    }
+    const body = (await r.json()) as PrewarmResult;
+    return body;
+  } catch (err) {
+    return {
+      status: "failed",
+      engine,
+      reason:
+        err instanceof Error
+          ? err.message
+          : "prewarm threw a non-Error value",
+    };
+  } finally {
+    clearTimeout(timeoutId);
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+export { BASE as VOICEFORGE_BASE };

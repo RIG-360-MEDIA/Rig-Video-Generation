@@ -72,11 +72,35 @@ TONE_PRESETS: dict = {
     "energetic":     "[excited] [fast] [clear voice]",
     "breaking_news": "[urgent] [emphasis] [loud]",
     "soft_feature":  "[soft voice] [slow] [warm tone]",
+    # Added 2026-05-25: cover the remaining Compose-form tone choices
+    # so every tone the user can pick produces an audibly distinct
+    # broadcast — the "every user choice must have an effect" rule.
+    "investigative": "[serious tone] [slow] [measured voice]",
+    "analytical":    "[clear voice] [measured] [precise tone]",
 }
 
 # Default tags by language when no tone_preset is specified
 _DEFAULT_TONE_EN = "[professional broadcast tone]"
 _DEFAULT_TONE_HI = "[natural Hindi news anchor tone]"
+
+
+def _inference_overrides(request) -> dict:  # noqa: ANN001
+    """Build the dict of extra payload fields the speech director may
+    have populated on the GenerationRequest (temperature, top_p,
+    repetition_penalty). Returns only fields that were explicitly set
+    so we don't override the Fish server's tuned defaults unnecessarily.
+    """
+    extras: dict = {}
+    t = getattr(request, "inference_temperature", None)
+    if t is not None:
+        extras["temperature"] = float(t)
+    p = getattr(request, "inference_top_p", None)
+    if p is not None:
+        extras["top_p"] = float(p)
+    rp = getattr(request, "inference_repetition_penalty", None)
+    if rp is not None:
+        extras["repetition_penalty"] = float(rp)
+    return extras
 
 
 class FishS2ProEngine(BaseTTSEngine):
@@ -383,7 +407,8 @@ class FishS2ProEngine(BaseTTSEngine):
                 }
             ],
             "chunk_length": 200,
-            "seed": request.voice_profile.seed,
+            "seed": request.seed if request.seed is not None else request.voice_profile.seed,
+            **_inference_overrides(request),
         }
 
         try:

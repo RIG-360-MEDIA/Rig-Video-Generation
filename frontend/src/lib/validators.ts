@@ -29,6 +29,11 @@ export const ScriptPreferencesSchema = z.object({
   anchorFormat: z.enum([...ANCHOR_FORMATS]),
   category: z.enum([...NEWS_CATEGORIES]),
   audienceScope: z.enum(audienceScopeValues).default("national"),
+  // Anchor speaker gender — drives Hindi/Hinglish grammatical conjugation
+  // in the generated script. Optional so existing callers without the field
+  // still validate; default kept undefined here (script-generator falls
+  // back to "male" via the unspecified-speaker convention).
+  speakerGender: z.enum(["female", "male"]).optional(),
 });
 
 // ─── Input schemas ─────────────────────────────────────────────────────────
@@ -266,6 +271,10 @@ export const GetQuestionsRequestSchema = z.object({
   anchorFormat: z.string().min(1),
   language: z.enum(["english", "hindi", "hinglish"]),
   audienceScope: z.enum(audienceScopeValues).default("national"),
+  // Optional speaker gender — not used by the QA layer (which only asks
+  // clarifying questions about facts) but accepted so the client can send
+  // a single uniform payload shape and never have it silently dropped.
+  speakerGender: z.enum(["female", "male"]).optional(),
 });
 
 /** Reusable QASession shape for request validation. */

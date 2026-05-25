@@ -6,6 +6,24 @@
  *
  * To change a model or tweak a generation parameter, update it here.
  * Every service that imports this file will pick up the change automatically.
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * EXTENSION POINT — Upgrading or replacing an LLM model
+ * ══════════════════════════════════════════════════════════════════════════
+ * To upgrade a model within the same provider (e.g. gemini-2.5-flash →
+ * gemini-3.0-flash):
+ *   1. Edit the `model` field in the provider's block below.
+ *   2. Rebuild + redeploy the frontend.
+ *   3. No other code touches — every service imports this constant.
+ *
+ * To add a NEW LLM provider entirely (e.g. Anthropic, OpenAI, local
+ * Ollama): see the EXTENSION POINT in script-generator.ts and the
+ * full recipe in docs/extending-news-srshti.md §2.3.
+ *
+ * Model names are intentionally NOT in env vars because changing a model
+ * typically requires prompt-template tuning — keeping the model + prompt
+ * together as code prevents mismatched changes from shipping silently.
+ * ══════════════════════════════════════════════════════════════════════════
  */
 
 export const API_CONFIG = {

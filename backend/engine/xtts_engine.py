@@ -105,27 +105,79 @@ class XTTSEngine(BaseTTSEngine):
     def supports_voice_cloning(self) -> bool:
         return True
 
+    # Class-level cache: did the TTS library import probe succeed? Set the
+    # first time is_available() is called and never re-evaluated for the
+    # life of the process (importing a broken library doesn't suddenly fix
+    # itself, and importing a working library is idempotent + cached by
+    # Python anyway). Three states:
+    #   None  — not yet probed
+    #   True  — import works; XTTS is genuinely runnable
+    #   False — import failed; XTTS must be treated as unavailable
+    _import_probe_result: "bool | None" = None
+    _import_probe_error: "str | None" = None
+
+    @classmethod
+    def _probe_tts_import(cls) -> bool:
+        """One-shot import probe — does the Coqui TTS library actually load?
+
+        XTTS v2 depends on the ``TTS`` pip package, which in turn pulls in
+        a specific transformers version. Version drift in the Python env
+        (e.g. transformers upgraded for another project, breaking the
+        ``GPT2PreTrainedModel`` symbol) leaves the model files on disk
+        but renders the library un-importable. Checking the disk cache
+        alone (as we did before) reports a false positive in that case.
+
+        This method imports the modules XTTS actually needs and caches
+        the result. Pure read — no model load, no GPU touch. Runs once,
+        ~100 ms first call, then a no-op.
+        """
+        if cls._import_probe_result is not None:
+            return cls._import_probe_result
+        try:
+            # The exact import paths the synthesizer eventually walks.
+            # If any of these fails, XTTS will fail in generate() too.
+            from TTS.config import load_config  # noqa: F401, PLC0415
+            from TTS.tts.configs.xtts_config import XttsConfig  # noqa: F401, PLC0415
+            from TTS.tts.models.xtts import XttsArgs  # noqa: F401, PLC0415
+            cls._import_probe_result = True
+            cls._import_probe_error = None
+        except Exception as exc:  # noqa: BLE001
+            cls._import_probe_result = False
+            cls._import_probe_error = f"{type(exc).__name__}: {exc}"
+            logger.warning(
+                "XTTS v2 unavailable: TTS library import failed: %s",
+                cls._import_probe_error,
+            )
+        return cls._import_probe_result
+
     def is_available(self) -> bool:
-        """Return True if the XTTS v2 model cache exists on disk.
+        """Return True if XTTS v2 can actually serve a request right now.
 
-        Checks whether the Coqui TTS model directory exists — does NOT
-        load the model or make any network calls. This runs in < 1ms.
+        Combines three checks:
 
-        If a previous load attempt failed, returns False to let the fallback
-        chain kick in. After 5 minutes, clears the cached error so a fresh
-        load attempt can be made (model may have been downloaded since).
+        1. Cached load failure — if a previous ``generate()`` call failed
+           to load the model, return False for 5 minutes (then retry).
+
+        2. Import probe — verify the ``TTS`` library is genuinely
+           importable (catches transformers version drift and similar
+           dependency rot that would otherwise produce a misleading
+           "available" status followed by a 500 on generate).
+
+        3. Model cache — verify the model directory exists on disk.
+
+        Fast: probe runs once per process (~100 ms), then cached;
+        every subsequent call is < 1 ms. Never raises.
 
         Returns:
-            True if model cache directory found and no recent load failure.
-            False otherwise. Never raises — catches all exceptions.
+            True only when XTTS would genuinely respond to a request.
+            False otherwise — fallback chain will route elsewhere.
         """
-        # If a previous load failed, block for 5 minutes then allow retry
+        # 1. Cached load failure (5-min retry window).
         if self._model_load_attempted and self._model_load_error:
             if (
                 self._model_load_failed_at is not None
                 and (time.monotonic() - self._model_load_failed_at) > 300
             ):
-                # 5 minutes have passed — reset so next generate() retries
                 logger.info("XTTS: 5-minute retry window elapsed — clearing cached load error.")
                 self.__class__._model_load_error = None
                 self.__class__._model_load_attempted = False
@@ -133,10 +185,15 @@ class XTTSEngine(BaseTTSEngine):
             else:
                 return False
 
+        # 2. Import probe (one-shot, cached for process lifetime).
+        if not self._probe_tts_import():
+            return False
+
+        # 3. Model files present on disk.
         try:
             return self._model_cache_dir().exists()
         except Exception as exc:
-            logger.debug("XTTS is_available() check failed: %s", exc)
+            logger.debug("XTTS is_available() disk-check failed: %s", exc)
             return False
 
     def generate(self, request: GenerationRequest) -> GenerationResult:

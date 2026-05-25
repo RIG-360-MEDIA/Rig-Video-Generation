@@ -17,6 +17,7 @@ export type {
   ScriptLanguage,
   ScriptDuration,
   AudienceScope,
+  SpeakerGender,
   // Input shapes
   TextInput,
   VoiceInput,

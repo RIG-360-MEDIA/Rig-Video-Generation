@@ -23,8 +23,11 @@ import { AddVoiceModal } from "./voice-library/add-voice-modal";
 import {
   deleteReferenceAudio,
   generateSpeech,
+  parseUnavailableDetail,
+  prewarmEngine,
   uploadReferenceAudio,
 } from "@/services/voiceforge-client";
+import type { GenerateUnavailableDetail } from "@/types/voiceforge";
 import {
   detectScriptLanguage,
   languageLabel,
@@ -114,6 +117,25 @@ export function SceneVoice() {
     message: string;
     wordCount: number;
   } | null>(null);
+  // Structured "GPU engines unavailable" 503 detail from the backend.
+  // When set, we render a dedicated panel that lets the user explicitly
+  // wait & retry OR opt in to an Edge TTS draft (poorer quality, no
+  // cloning) — instead of silently falling to Edge as the old design did.
+  const [unavailableDetail, setUnavailableDetail] =
+    useState<GenerateUnavailableDetail | null>(null);
+  // Gender the script was written for. Captured from the compose→voice
+  // hand-off. When non-null and the user's current voice selection has the
+  // OPPOSITE gender (for Hindi/Hinglish broadcasts), we surface a small
+  // warning panel — the script's verb conjugations won't match the
+  // anchor's spoken gender otherwise.
+  const [scriptGender, setScriptGender] =
+    useState<VoiceGender | null>(null);
+  // Tone the LLM was told to write in (e.g. "Investigative", "Urgent /
+  // Breaking"). Carried through from Compose so the /generate request
+  // can include the matching tone_preset, which makes the speech
+  // delivery audibly match the script's register. Without this, every
+  // broadcast sounds neutral regardless of compose-form tone.
+  const [scriptTone, setScriptTone] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   // Tick elapsed seconds while generating, so the UI shows real progress
@@ -170,6 +192,43 @@ export function SceneVoice() {
     setUserOverrodeLang(false);
   }, []);
 
+  // Mount-only: read the script's intended speaker gender from the compose
+  // hand-off and default the preset-gender picker to match. Clears the
+  // localStorage slot after reading so re-visits or new generations start
+  // clean. The value stays in `scriptGender` state for the entire session
+  // so we can detect later voice changes that would create a grammar
+  // mismatch (see GenderMismatchWarning below).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem("studio:pending-script-gender");
+      if (raw) window.localStorage.removeItem("studio:pending-script-gender");
+    } catch {
+      return;
+    }
+    if (raw === "female" || raw === "male") {
+      setScriptGender(raw);
+      // The script's gender wins over any restored last-voice memory — it's
+      // the most specific signal ("this exact script needs this gender").
+      setPresetGender(raw);
+    }
+
+    // Tone hand-off — same pattern as gender. Read once, then clear the
+    // localStorage slot so a fresh navigation starts clean.
+    let toneRaw: string | null = null;
+    try {
+      toneRaw = window.localStorage.getItem("studio:pending-script-tone");
+      if (toneRaw) window.localStorage.removeItem("studio:pending-script-tone");
+    } catch {
+      toneRaw = null;
+    }
+    if (toneRaw && toneRaw.trim().length > 0) {
+      setScriptTone(toneRaw);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const libLang = libraryLanguageFor(language);
   const filtered = useMemo(
     () => allVoices.filter((v) => v.language === libLang),
@@ -187,6 +246,204 @@ export function SceneVoice() {
     }
   }, [filtered, selectedVoiceId]);
 
+  // ── Last-voice memory per language ─────────────────────────────────────────
+  //
+  // Repeat broadcasts in News Srshti almost always reuse the same anchor.
+  // We persist the last (voice, preset-gender) pair per broadcast language
+  // and restore it the next time the user lands on this scene in that
+  // language. Saves an explicit click every session.
+  //
+  // Schema: localStorage["studio:last-voice:<language>"] = JSON
+  //         { voiceId: string | null, presetGender: "female" | "male" }
+  //
+  // language here is the UI broadcast language (english / hindi / hinglish),
+  // not the library filter language, so users get distinct memory slots even
+  // for hindi vs hinglish broadcasts that share the same voice library.
+
+  const lastVoiceKey = `studio:last-voice:${language}`;
+
+  // Restore memory whenever the language switches. Pure read — never overrides
+  // a non-null current selection mid-session unless the language genuinely
+  // changed (the effect only fires on language change).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem(lastVoiceKey);
+    } catch {
+      return; // localStorage disabled (incognito, etc.) — silently skip
+    }
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as {
+        voiceId?: string | null;
+        presetGender?: VoiceGender;
+      };
+      if (parsed.presetGender === "female" || parsed.presetGender === "male") {
+        setPresetGender(parsed.presetGender);
+      }
+      if (typeof parsed.voiceId === "string") {
+        // Only restore the voice if it still exists in the library for this
+        // language — otherwise leave selection at null so the user picks fresh.
+        if (allVoices.some((v) => v.id === parsed.voiceId)) {
+          setSelectedVoiceId(parsed.voiceId);
+        }
+      } else if (parsed.voiceId === null) {
+        setSelectedVoiceId(null);
+      }
+    } catch {
+      // Corrupt JSON — ignore, the next write will overwrite it.
+    }
+    // We intentionally exclude allVoices from the deps: the library load
+    // happens once after this scene mounts; we only want to restore on the
+    // language switch. Re-running on every library refresh would clobber the
+    // user's current selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastVoiceKey]);
+
+  // Persist whenever the user changes voice or preset gender for the current
+  // language. Debounced via React's batching — no extra throttling needed for
+  // a single localStorage write per state transition.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        lastVoiceKey,
+        JSON.stringify({
+          voiceId: selectedVoiceId,
+          presetGender,
+        }),
+      );
+    } catch {
+      // Disk full, quota, or incognito — silently skip; memory just won't
+      // survive the session, which is acceptable degradation.
+    }
+  }, [lastVoiceKey, selectedVoiceId, presetGender]);
+
+  // ── On-demand pre-warm ────────────────────────────────────────────────────
+  //
+  // The moment the user makes a voice-intent decision (picks a library voice,
+  // changes the preset gender, or switches broadcast language), we can predict
+  // which backend engine the eventual /generate call will route to. We fire
+  // a /prewarm request immediately so the engine cold-start (~8 s for Fish,
+  // ~30 s for Voxtral) happens IN PARALLEL with the user reading the script
+  // and clicking Generate — the perceived latency drops to ~0 s.
+  //
+  // Safe in every deployment: when the backend's on-demand lifecycle flag is
+  // OFF, /prewarm returns status='disabled' immediately and the warming
+  // indicator stays hidden — so this code is observably a no-op on the
+  // legacy always-on deployment.
+  const [warmingEngine, setWarmingEngine] = useState<string | null>(null);
+
+  /**
+   * Predict the backend engine the current voice intent will use, mirroring
+   * the routing rules in engine_factory.get_engine_for_request:
+   *
+   *   - Any cloned voice (library voice selected) → fish_s2_pro_v2
+   *   - Hindi/Hinglish preset (no library voice)  → voxtral_tts
+   *   - English preset (no library voice)         → fish_s2_pro_v2
+   *
+   * Returns null when no warming is needed (Edge / XTTS — both load
+   * instantly or don't have a subprocess to warm).
+   */
+  function predictEngine(): string | null {
+    if (selectedVoiceId !== null) return "fish_s2_pro_v2";
+    if (language === "hi" || language === "hinglish") return "voxtral_tts";
+    return "fish_s2_pro_v2";
+  }
+
+  /**
+   * Map the Compose-form tone (e.g. "Investigative", "Urgent / Breaking")
+   * to a tone_preset key the backend Fish engines + speech director both
+   * understand. The backend uses this for:
+   *   • Fish tag prefix (TONE_PRESETS lookup in fish_s2pro_engine.py)
+   *   • speech_director style_intent inference (substring match
+   *     "breaking" → urgent, "investigat" → investigative, etc.)
+   *
+   * Without this mapping the user's tone choice on Compose would only
+   * affect the SCRIPT register, never the SPEECH delivery — a real
+   * "user picked something but nothing changed" bug.
+   */
+  function toneToPreset(composeTone: string): string {
+    const t = composeTone.toLowerCase();
+    if (t.includes("urgent") || t.includes("breaking")) return "breaking_news";
+    if (t.includes("investigat")) return "investigative";
+    if (t.includes("human") || t.includes("soft") || t.includes("feature")) return "soft_feature";
+    if (t.includes("analytical") || t.includes("analysis")) return "analytical";
+    return "professional";  // covers "Neutral / Informational" + anything unrecognised
+  }
+
+  // Debounced effect: when voice intent changes, wait 600 ms (so rapid pill
+  // clicks don't spam /prewarm) then fire one warm-up. Older in-flight
+  // warmups are aborted so we never load the "wrong" engine when the user
+  // toggles back and forth quickly.
+  useEffect(() => {
+    if (generating) return; // never pre-warm during an active generation
+    const predicted = predictEngine();
+    if (predicted == null) return;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setWarmingEngine(predicted);
+      void prewarmEngine(predicted, controller.signal)
+        .then((res) => {
+          // 'disabled' means lifecycle flag is off — silently clear the
+          // indicator so the legacy deployment looks identical to today.
+          if (res.status === "disabled") {
+            setWarmingEngine(null);
+            return;
+          }
+          // Either 'ready' or 'failed' — clear the indicator either way.
+          // Failures are surfaced via /generate's normal error paths
+          // (the 503 GPU_ENGINES_UNAVAILABLE panel), not pre-warm noise.
+          setWarmingEngine(null);
+        })
+        .catch(() => {
+          setWarmingEngine(null);
+        });
+    }, 600);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [selectedVoiceId, presetGender, language, generating]);
+
+  // ── Speaker / script gender-mismatch detection ─────────────────────────────
+  //
+  // Hindi and Hinglish verb conjugations change with the speaker's gender.
+  // A script written for a male anchor read aloud by a female anchor (or
+  // vice versa) is grammatically wrong and will sound off to native ears.
+  //
+  // We surface a small warning panel — never a hard block — when the
+  // current selection (library voice's gender, or the preset gender) is
+  // opposite the gender the script was generated with. The user is given
+  // a one-click path back to Compose to regenerate. English broadcasts
+  // skip this entirely (no self-referential gendered verbs).
+  const selectedVoiceObj = allVoices.find((v) => v.id === selectedVoiceId);
+  const effectiveGender: VoiceGender =
+    selectedVoiceObj?.gender ?? presetGender;
+  const genderMismatch: boolean =
+    scriptGender !== null &&
+    scriptGender !== effectiveGender &&
+    (language === "hi" || language === "hinglish");
+
+  /** Take the user back to Compose so they can regenerate. The original
+   *  topic and submission are still held by the useNewsForge hook in the
+   *  Compose scene, so they only need to click Regenerate there. */
+  function rewriteWithCurrentGender() {
+    // Clear the pending script so Compose doesn't immediately show the old
+    // result on arrival — a fresh regeneration is what the user wants.
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("studio:pending-script");
+      } catch {
+        // ignore
+      }
+    }
+    setScene("compose");
+  }
+
   /**
    * Fail-safe ladder for voice generation:
    *
@@ -201,7 +458,15 @@ export function SceneVoice() {
    * The user is never blocked by a missing voice library or a flaky cloning
    * engine — there is always a path to audio.
    */
-  async function handleGenerate() {
+  /**
+   * Generate the broadcast.
+   *
+   * @param allowDraft When true, the request is sent with allow_draft_fallback,
+   * permitting Edge TTS as the final fallback. The user only reaches this
+   * path by explicitly clicking "Use Edge draft" on the GPU-unavailable
+   * panel — Edge is never the silent default.
+   */
+  async function handleGenerate(allowDraft: boolean = false) {
     if (!script.trim()) {
       toast.error("No script to speak. Go back to Compose.");
       return;
@@ -216,6 +481,7 @@ export function SceneVoice() {
 
     setGenerating(true);
     setLastFailure(null);
+    setUnavailableDetail(null);
 
     // ─── Path A: Library voice picked → clone ────────────────────────
     let cloningSucceeded = false;
@@ -288,6 +554,15 @@ export function SceneVoice() {
           // AND the cloning upload succeeded. If upload failed and we fell
           // through to preset, don't force cloning (backend would 503).
           ...(voice && cloningSucceeded ? { require_cloning: true } : {}),
+          // Edge TTS is gated behind explicit user consent — only sent when
+          // the user clicked "Use Edge draft" on the GPU-unavailable panel.
+          ...(allowDraft ? { allow_draft_fallback: true } : {}),
+          // Carry the Compose-form tone through to the engine + speech
+          // director. Drives BOTH the Fish tag prefix (audible voice
+          // character) AND the director's style_intent inference (pause
+          // intensity, rate, sampling params). Without this the user's
+          // tone choice would only affect the SCRIPT, not the SPEECH.
+          ...(scriptTone ? { tone_preset: toneToPreset(scriptTone) } : {}),
         },
         controller.signal,
       );
@@ -329,23 +604,38 @@ export function SceneVoice() {
       if (isAbort) {
         // Cancellation is already toasted by handleCancel; stay silent here.
       } else {
-        // Record the failure for the retry panel — be honest about how long
-        // it ran so the user can decide whether to retry or shorten the script.
-        const wordCount = script.trim().split(/\s+/).filter(Boolean).length;
-        const longScript = wordCount > 250;
-        const failedAfterSec = elapsedSec;
-        const msg =
-          longScript && failedAfterSec > 120
-            ? `Generation ran for ${Math.floor(failedAfterSec / 60)}m ${failedAfterSec % 60}s on this ${wordCount}-word script before the backend reported an error. Long scripts can stress the engine — try shorter segments, or retry.`
-            : longScript
-              ? `The broadcast engine returned an error during your ${wordCount}-word generation. Your script is saved.`
-              : "The broadcast engine returned an error. Your script is saved.";
-        setLastFailure({
-          elapsedSec: failedAfterSec,
-          message: msg,
-          wordCount,
-        });
-        toast.error("Generation failed. See details below.", { duration: 4000 });
+        // Structured "GPU engines unavailable" — broadcast engines are merely
+        // down (someone else using the card, or TRIJYA-7 mid-recovery). Show
+        // the actionable wait/retry/draft panel instead of the generic error
+        // so the user can choose what to do.
+        const detail = parseUnavailableDetail(err);
+        if (detail && detail.code === "GPU_ENGINES_UNAVAILABLE") {
+          setUnavailableDetail(detail);
+          toast(
+            "Broadcast engines busy — choose an option below.",
+            { duration: 5000 },
+          );
+        } else {
+          // Record the failure for the retry panel — be honest about how long
+          // it ran so the user can decide whether to retry or shorten the script.
+          const wordCount = script.trim().split(/\s+/).filter(Boolean).length;
+          const longScript = wordCount > 250;
+          const failedAfterSec = elapsedSec;
+          const msg =
+            longScript && failedAfterSec > 120
+              ? `Generation ran for ${Math.floor(failedAfterSec / 60)}m ${failedAfterSec % 60}s on this ${wordCount}-word script before the backend reported an error. Long scripts can stress the engine — try shorter segments, or retry.`
+              : longScript
+                ? `The broadcast engine returned an error during your ${wordCount}-word generation. Your script is saved.`
+                : "The broadcast engine returned an error. Your script is saved.";
+          setLastFailure({
+            elapsedSec: failedAfterSec,
+            message: msg,
+            wordCount,
+          });
+          toast.error("Generation failed. See details below.", {
+            duration: 4000,
+          });
+        }
       }
     } finally {
       abortRef.current = null;
@@ -362,6 +652,26 @@ export function SceneVoice() {
 
   function dismissFailure() {
     setLastFailure(null);
+  }
+
+  /** Re-attempt the request, still requiring broadcast quality. */
+  function handleUnavailableRetry() {
+    setUnavailableDetail(null);
+    void handleGenerate(false);
+  }
+
+  /**
+   * User explicitly accepted a draft. Re-run with allow_draft_fallback=true
+   * so the backend permits Edge TTS as the final step. The honesty badge
+   * on the result card will surface "Draft" so the user is reminded.
+   */
+  function handleAcceptDraft() {
+    setUnavailableDetail(null);
+    void handleGenerate(true);
+  }
+
+  function dismissUnavailable() {
+    setUnavailableDetail(null);
   }
 
   return (
@@ -685,11 +995,179 @@ export function SceneVoice() {
         />
       )}
 
+      {/*
+        Speaker / script gender mismatch warning.
+        Fires only for Hindi / Hinglish broadcasts when the picked voice's
+        gender disagrees with the gender the script was generated for.
+        Soft warning — never blocks generation. The user can rewrite the
+        script (recommended) or proceed knowing the grammar will be off.
+      */}
+      {!generating && genderMismatch && (
+        <div
+          role="status"
+          className="rounded-2xl border p-5"
+          style={{
+            borderColor: "var(--srshti-steel)",
+            backgroundColor: "var(--srshti-charcoal)",
+          }}
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className="mt-0.5 h-2 w-2 rounded-full flex-shrink-0"
+              style={{ backgroundColor: "rgb(252, 211, 77)" }}
+              aria-hidden="true"
+            />
+            <div className="flex-1 space-y-3">
+              <div>
+                <p
+                  className="font-display text-base"
+                  style={{ color: "var(--srshti-bone)" }}
+                >
+                  Anchor gender doesn't match the script
+                </p>
+                <p
+                  className="text-sm mt-1 leading-snug"
+                  style={{ color: "var(--srshti-ash)" }}
+                >
+                  This {language === "hi" ? "Hindi" : "Hinglish"} script
+                  was written for a{" "}
+                  <strong style={{ color: "var(--srshti-pearl)" }}>
+                    {scriptGender}
+                  </strong>{" "}
+                  anchor. You've selected a{" "}
+                  <strong style={{ color: "var(--srshti-pearl)" }}>
+                    {effectiveGender}
+                  </strong>{" "}
+                  voice. Hindi grammar depends on the speaker's gender —
+                  the verb conjugations and self-references won't match
+                  unless the script is regenerated.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={rewriteWithCurrentGender}
+                  style={{
+                    backgroundColor: "var(--srshti-signal)",
+                    color: "white",
+                  }}
+                >
+                  Rewrite script for {effectiveGender} anchor
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setScriptGender(effectiveGender)}
+                >
+                  Use as-is anyway
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/*
+        GPU-engines-unavailable panel.
+        Renders when the backend returned 503 with code
+        GPU_ENGINES_UNAVAILABLE — broadcast engines are temporarily down
+        and Edge TTS is gated behind explicit consent. We give the user
+        three clear paths instead of silently degrading to Edge.
+      */}
+      {!generating && unavailableDetail && (
+        <div
+          role="alert"
+          className="rounded-2xl border p-5"
+          style={{
+            borderColor: "var(--srshti-steel)",
+            backgroundColor: "var(--srshti-charcoal)",
+          }}
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className="mt-0.5 h-2 w-2 rounded-full flex-shrink-0"
+              style={{ backgroundColor: "rgb(252, 211, 77)" }}
+              aria-hidden="true"
+            />
+            <div className="flex-1 space-y-3">
+              <div>
+                <p
+                  className="font-display text-base"
+                  style={{ color: "var(--srshti-bone)" }}
+                >
+                  Broadcast engines unavailable
+                </p>
+                <p
+                  className="text-sm mt-1 leading-snug"
+                  style={{ color: "var(--srshti-ash)" }}
+                >
+                  {unavailableDetail.code === "GPU_ENGINES_UNAVAILABLE" ? (
+                    <>
+                      Fish, Voxtral and XTTS are all unreachable on
+                      TRIJYA-7 right now. This usually means someone else
+                      is using the GPU, or the engines are mid-restart.
+                      {unavailableDetail.retry_hint_seconds != null ? (
+                        <>
+                          {" "}Try again in about{" "}
+                          {unavailableDetail.retry_hint_seconds} seconds,
+                          or use a draft if you need audio immediately.
+                        </>
+                      ) : null}
+                    </>
+                  ) : (
+                    unavailableDetail.message
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={handleUnavailableRetry}
+                  style={{
+                    backgroundColor: "var(--srshti-signal)",
+                    color: "white",
+                  }}
+                >
+                  Retry broadcast
+                </Button>
+                {unavailableDetail.draft_available ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleAcceptDraft}
+                  >
+                    Use Edge draft instead
+                  </Button>
+                ) : null}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={dismissUnavailable}
+                >
+                  Dismiss
+                </Button>
+              </div>
+              {unavailableDetail.draft_available ? (
+                <p
+                  className="text-[11px] leading-snug"
+                  style={{ color: "var(--srshti-ash)" }}
+                >
+                  Edge TTS is cloud-based and uses preset voices only —
+                  your cloned voice cannot be used. Quality is noticeably
+                  lower than broadcast engines. The result will be
+                  labelled "Draft".
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Generate */}
       <div className="flex justify-end pt-4">
         <Button
           size="lg"
-          onClick={handleGenerate}
+          onClick={() => void handleGenerate(false)}
           disabled={generating || !script}
           style={{
             backgroundColor: "var(--srshti-signal)",
@@ -709,6 +1187,31 @@ export function SceneVoice() {
           )}
         </Button>
       </div>
+      {/*
+        Quiet "engine is warming up" line under the Generate button.
+        Shows only when on-demand pre-warm is actually doing work — when
+        the backend lifecycle is disabled, /prewarm returns immediately
+        and warmingEngine stays null, so this row is invisible on
+        the legacy deployment.
+      */}
+      {warmingEngine && !generating && (
+        <div
+          className="flex justify-end -mt-1"
+          aria-live="polite"
+        >
+          <span
+            className="inline-flex items-center gap-1.5 text-[11px]"
+            style={{ color: "var(--srshti-ash)" }}
+          >
+            <Loader2
+              className="h-3 w-3 animate-spin"
+              style={{ color: "var(--srshti-signal)" }}
+            />
+            Warming up {warmingEngine.replace(/_/g, " ")}… engine will
+            be ready when you click Generate
+          </span>
+        </div>
+      )}
 
       <AddVoiceModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>

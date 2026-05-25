@@ -18,6 +18,8 @@ frontend/test-results/
 **/npm-debug.log*
 **/yarn-debug.log*
 **/yarn-error.log*
+frontend/.dev.log
+frontend/.dev.err.log
 
 # Python
 __pycache__/
@@ -42,6 +44,9 @@ backend/models/
 backend/output/*.wav
 backend/output/*.mp3
 backend/output/*.flac
+
+# Output cache (Task #65 — content-hash-keyed audio cache, regenerated at runtime)
+backend/output_cache/
 
 # Reference audio (large binary — track via LFS if needed)
 backend/reference_audio/*.wav

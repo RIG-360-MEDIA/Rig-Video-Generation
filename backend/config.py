@@ -90,6 +90,161 @@ class Settings:
         default_factory=lambda: _bool("FISH_S2PRO_ENABLED", False)
     )
 
+    # ── Determinism + cache (Task #64-65) ─────────────────────────────────────
+    # SPEECH_DETERMINISM_ENABLED makes regenerations of unchanged input
+    # produce identical audio (hashed seed propagated to each engine's
+    # sampling). OUTPUT_CACHE_ENABLED means subsequent identical
+    # requests return the cached file instantly without re-invoking the
+    # engine. Together these give the user the contract: "same script,
+    # same voice, same style → same speech, every time."
+    SPEECH_DETERMINISM_ENABLED: bool = field(
+        default_factory=lambda: _bool("SPEECH_DETERMINISM_ENABLED", True)
+    )
+    OUTPUT_CACHE_ENABLED: bool = field(
+        default_factory=lambda: _bool("OUTPUT_CACHE_ENABLED", True)
+    )
+    OUTPUT_CACHE_DIR: str = field(
+        default_factory=lambda: _str("OUTPUT_CACHE_DIR", "")  # empty = default location
+    )
+    # Cache eviction window — files older than this get deleted by the
+    # hourly cleanup task. 7 days is generous for a personal studio
+    # while keeping disk usage bounded.
+    OUTPUT_CACHE_TTL_SECONDS: int = field(
+        default_factory=lambda: _int("OUTPUT_CACHE_TTL_SECONDS", 7 * 24 * 3600)
+    )
+
+    # ── Quality validator (Task #66) ──────────────────────────────────────────
+    # Validates the audio engine output before delivery and auto-retries
+    # ONCE with a different seed if a real problem is detected.
+    QUALITY_VALIDATOR_ENABLED: bool = field(
+        default_factory=lambda: _bool("QUALITY_VALIDATOR_ENABLED", True)
+    )
+    # The max mid-script silence gap that's acceptable (longer = TTS
+    # glitch). 1.5s catches obvious failures without false-positives
+    # on legitimate dramatic pauses our director adds.
+    QUALITY_MAX_SILENCE_GAP_SECONDS: float = field(
+        default_factory=lambda: float(os.environ.get("QUALITY_MAX_SILENCE_GAP_SECONDS", "1.5"))
+    )
+    # Acceptable duration variance: ±25% of expected (word count ÷ WPM).
+    QUALITY_DURATION_TOLERANCE: float = field(
+        default_factory=lambda: float(os.environ.get("QUALITY_DURATION_TOLERANCE", "0.25"))
+    )
+
+    # ── Reference audio enhancement (Task #60/#68) ────────────────────────────
+    # When True, every reference WAV uploaded via /clone-voice is run
+    # through reference_enhancer.py BEFORE being saved. The pipeline is
+    # CONSERVATIVE BY DESIGN — high-pass 50 Hz, edge silence trim,
+    # linear loudness normalize to -18 dBFS, peak ceiling — and does
+    # NOT apply spectral denoising, de-essing, compression, or EQ. The
+    # voice fingerprint (breath, fry, sibilance, formants) is preserved
+    # precisely. See reference_enhancer.py for the explicit blocklist.
+    #
+    # The ORIGINAL upload is always preserved alongside the enhanced
+    # version as <profile>_reference_original.wav so rollback per
+    # voice is one file operation away.
+    REFERENCE_AUTO_ENHANCE: bool = field(
+        default_factory=lambda: _bool("REFERENCE_AUTO_ENHANCE", True)
+    )
+
+    # ── Audio Post-processing (Task #59) ──────────────────────────────────────
+    # Broadcast-grade polish applied to EVERY engine's output before delivery
+    # to the client. Default ON because broadcast-level audio is what every
+    # downstream consumer expects; turning it off is a debugging convenience,
+    # not a deployment choice. Each stage is individually tunable so a
+    # different mastering target (podcast -16, streaming -14, etc.) is one
+    # env var away.
+    POSTPROCESS_ENABLED: bool = field(
+        default_factory=lambda: _bool("POSTPROCESS_ENABLED", True)
+    )
+    POSTPROCESS_HIGHPASS_HZ: float = field(
+        default_factory=lambda: float(os.environ.get("POSTPROCESS_HIGHPASS_HZ", "60"))
+    )
+    POSTPROCESS_TRIM_SILENCE: bool = field(
+        default_factory=lambda: _bool("POSTPROCESS_TRIM_SILENCE", True)
+    )
+    POSTPROCESS_TARGET_DBFS: float = field(
+        default_factory=lambda: float(os.environ.get("POSTPROCESS_TARGET_DBFS", "-16.0"))
+    )
+    POSTPROCESS_LIMITER_DBFS: float = field(
+        default_factory=lambda: float(os.environ.get("POSTPROCESS_LIMITER_DBFS", "-1.0"))
+    )
+
+    # SPEECH_DIRECTION_ENABLED: when True, /generate runs the script through
+    # the speech_director module before calling the engine, which populates
+    # tone_preset / manual_tags / speaking_rate with the engine-best values
+    # for the requested style. When False (default), the existing direct
+    # path is used unchanged. Flip to True after live verification of
+    # at least Fish + Voxtral + XTTS on the target host.
+    SPEECH_DIRECTION_ENABLED: bool = field(
+        default_factory=lambda: _bool("SPEECH_DIRECTION_ENABLED", False)
+    )
+
+    # ON_DEMAND_LIFECYCLE_ENABLED: when True, the engine lifecycle manager
+    # takes over engine load/unload management — only one engine resident at
+    # a time, loaded on demand, evicted after idle. When False (default),
+    # the legacy always-on scheduled-task model is used unchanged. Kept
+    # OFF by default so the lifecycle code can ship to TRIJYA-7 without
+    # changing observable behavior until it has been live-verified.
+    ON_DEMAND_LIFECYCLE_ENABLED: bool = field(
+        default_factory=lambda: _bool("ON_DEMAND_LIFECYCLE_ENABLED", False)
+    )
+
+    # Idle eviction window (seconds) — engine is unloaded after this many
+    # seconds of no /generate traffic. 300 s (5 min) is a reasonable studio
+    # default: tight enough to free the GPU between broadcasts, loose
+    # enough to avoid cold-starts during iterative voice work.
+    LIFECYCLE_IDLE_SECONDS: int = field(
+        default_factory=lambda: _int("LIFECYCLE_IDLE_SECONDS", 300)
+    )
+
+    # Minimum free VRAM (MB) required to attempt a load of Fish S2 Pro V2.
+    # Fish weights are ~4 GB but KV cache grows to ~14 GB on a 3-min
+    # script — 14000 MB leaves comfortable headroom on a 24 GB card.
+    LIFECYCLE_FISH_MIN_FREE_MB: int = field(
+        default_factory=lambda: _int("LIFECYCLE_FISH_MIN_FREE_MB", 14000)
+    )
+
+    # Minimum free VRAM (MB) for Voxtral. 12 GB is its empirically-verified
+    # hard floor (0.4 / 0.45 utilisation both crash during init).
+    LIFECYCLE_VOXTRAL_MIN_FREE_MB: int = field(
+        default_factory=lambda: _int("LIFECYCLE_VOXTRAL_MIN_FREE_MB", 12000)
+    )
+
+    # Minimum free VRAM (MB) for XTTS v2 fallback (~4 GB resident, ~5 GB
+    # peak). The smallest broadcast-quality option — used when GPU is
+    # crowded.
+    LIFECYCLE_XTTS_MIN_FREE_MB: int = field(
+        default_factory=lambda: _int("LIFECYCLE_XTTS_MIN_FREE_MB", 5000)
+    )
+
+    # ── Audio Validation Thresholds (for /clone-voice uploads) ────────────────
+    # Every threshold is overridable per-deployment so a host with stricter
+    # broadcast standards (say, 30-second min reference audio) can tighten
+    # the bar without code changes. Default values match the original
+    # AudioValidator class constants exactly so existing deployments are
+    # unaffected.
+    AUDIO_MIN_DURATION_SECONDS: float = field(
+        default_factory=lambda: float(os.environ.get("AUDIO_MIN_DURATION_SECONDS", "10.0"))
+    )
+    AUDIO_MAX_DURATION_SECONDS: float = field(
+        default_factory=lambda: float(os.environ.get("AUDIO_MAX_DURATION_SECONDS", "60.0"))
+    )
+    AUDIO_MIN_FILE_SIZE_BYTES: int = field(
+        default_factory=lambda: _int("AUDIO_MIN_FILE_SIZE_BYTES", 50_000)        # 50 KB
+    )
+    AUDIO_MAX_FILE_SIZE_BYTES: int = field(
+        default_factory=lambda: _int("AUDIO_MAX_FILE_SIZE_BYTES", 50_000_000)    # 50 MB
+    )
+    AUDIO_TARGET_SAMPLE_RATE: int = field(
+        default_factory=lambda: _int("AUDIO_TARGET_SAMPLE_RATE", 22050)   # XTTS native
+    )
+    AUDIO_MIN_SAMPLE_RATE: int = field(
+        default_factory=lambda: _int("AUDIO_MIN_SAMPLE_RATE", 16000)
+    )
+    AUDIO_SILENCE_RMS_THRESHOLD: float = field(
+        default_factory=lambda: float(os.environ.get("AUDIO_SILENCE_RMS_THRESHOLD", "0.01"))
+    )
+
     # ── Engine Selection ──────────────────────────────────────────────────────
     # Primary engines per language. These are the Phase 2 targets.
     # In Phase 1, get_primary_engine_for_language() overrides these with xtts_v2.
@@ -109,6 +264,57 @@ class Settings:
     )
     ENGINE_EMERGENCY: str = field(
         default_factory=lambda: _str("ENGINE_EMERGENCY", "edge_tts")
+    )
+
+    # ── WSL2 + Subprocess Lifecycle Settings ─────────────────────────────────
+    # Every value here is overridable via env var so the lifecycle layer can
+    # drive a different WSL distro, a different Linux user, or different
+    # scheduled-task names without code changes. This is the flexibility
+    # backbone for Task #47 — none of these strings should ever be hardcoded
+    # inside ``engine_subprocess.py``.
+
+    # WSL distribution name passed to ``wsl -d <name>``. Default "Ubuntu"
+    # matches TRIJYA-7's current setup; change to "Ubuntu-22.04" or
+    # "WSLDistro2" to deploy News Srshti against a different distro.
+    WSL_DISTRO: str = field(
+        default_factory=lambda: _str("WSL_DISTRO", "Ubuntu")
+    )
+
+    # WSL Linux username passed to ``wsl -u <name>``. Must be the user that
+    # owns the Python venv and the engine start scripts inside WSL.
+    WSL_USER: str = field(
+        default_factory=lambda: _str("WSL_USER", "admi")
+    )
+
+    # Path to the Fish S2 Pro V2 start script INSIDE WSL (relative to the
+    # WSL_USER's home dir or absolute). The engine_subprocess controller
+    # invokes this via ``bash -lc 'nohup <path> >log 2>err &'`` when
+    # Fish v2 needs to be brought on stage on demand.
+    FISH_S2PRO_START_SCRIPT: str = field(
+        default_factory=lambda: _str(
+            "FISH_S2PRO_START_SCRIPT", "~/start_s2pro_bg.sh"
+        )
+    )
+
+    # Windows Scheduled Task names. Each is a distinct env var so a
+    # deployment can rename or replace any single task without editing
+    # the controller. None of these names appear literally in code paths
+    # — they all flow through these settings.
+    TASK_NAME_BACKEND: str = field(
+        default_factory=lambda: _str("TASK_NAME_BACKEND", "VoiceForgeBackend")
+    )
+    TASK_NAME_VOXTRAL: str = field(
+        default_factory=lambda: _str("TASK_NAME_VOXTRAL", "VoiceForgeVoxtral")
+    )
+    TASK_NAME_FISH_V1: str = field(
+        # Fish 1.5, retired. Keep the env var present so deployments can
+        # disable / rename it without code changes.
+        default_factory=lambda: _str("TASK_NAME_FISH_V1", "VoiceForgeFish")
+    )
+    TASK_NAME_FISH_V2: str = field(
+        # Optional — most deployments start Fish v2 via the start script
+        # rather than a scheduled task. Set this only if a task exists.
+        default_factory=lambda: _str("TASK_NAME_FISH_V2", "VoiceForgeFishV2")
     )
 
     # ── Phase Control ─────────────────────────────────────────────────────────

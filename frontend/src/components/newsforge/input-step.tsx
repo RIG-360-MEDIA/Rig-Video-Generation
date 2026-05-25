@@ -8,6 +8,7 @@ import type {
   AnchorFormat,
   ScriptLanguage,
   AudienceScope,
+  SpeakerGender,
   TextInput,
   DocumentInput,
   ScriptPreferences,
@@ -92,6 +93,20 @@ export function InputStep({ onSubmitSuccess, isLoading, error }: InputStepProps)
   const [anchorFormat, setAnchorFormat] = useState<AnchorFormat>("Single Anchor");
   const [language, setLanguage] = useState<ScriptLanguage>("english");
   const [audienceScope, setAudienceScope] = useState<AudienceScope>("national");
+  // Speaker (anchor) gender — drives Hindi/Hinglish verb conjugation in the
+  // generated script. Default female is intentional: News Srshti's brand uses
+  // a female anchor profile most often, and Hindi female forms are the
+  // historically under-represented case in unspecified-speaker journalism —
+  // making it the default ensures the LLM actually exercises feminine forms
+  // rather than defaulting to male every time.
+  const [speakerGender, setSpeakerGender] =
+    useState<SpeakerGender>("female");
+  // Advanced settings start collapsed — News Srshti's UX principle is
+  // "show only what the user must decide." Category, Tone, Anchor
+  // format, and Audience scope have sensible defaults that produce
+  // broadcast-quality output for ~90% of generations. Power users
+  // expand this section when they want fine control.
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [clips, setClips] = useState<ClipConfig[]>([]);
 
   // ── Submit state ──────────────────────────────────────────────────────
@@ -213,6 +228,7 @@ export function InputStep({ onSubmitSuccess, isLoading, error }: InputStepProps)
         anchorFormat,
         category,
         audienceScope,
+        speakerGender,
       };
 
       // Build the UserSubmission input based on active mode
@@ -250,6 +266,7 @@ export function InputStep({ onSubmitSuccess, isLoading, error }: InputStepProps)
         anchorFormat,
         language,
         audienceScope,
+        speakerGender,
       };
 
       let res: Response;
@@ -622,7 +639,7 @@ export function InputStep({ onSubmitSuccess, isLoading, error }: InputStepProps)
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Duration */}
+            {/* Duration — always visible (essential decision) */}
             <div>
               <label
                 htmlFor="pref-duration"
@@ -651,6 +668,15 @@ export function InputStep({ onSubmitSuccess, isLoading, error }: InputStepProps)
               </select>
             </div>
 
+            {/*
+              Category / Tone / Anchor format — wrapped behind the
+              "Advanced settings" disclosure (default collapsed). The
+              user's job is to write the topic + pick language /
+              duration / voice; everything else has a sensible default
+              and rarely needs touching.
+            */}
+            {showAdvanced && (
+            <>
             {/* Category */}
             <div>
               <label
@@ -737,6 +763,8 @@ export function InputStep({ onSubmitSuccess, isLoading, error }: InputStepProps)
                 ))}
               </select>
             </div>
+            </>
+            )}
           </div>
 
           {/* Language toggles */}
@@ -777,7 +805,10 @@ export function InputStep({ onSubmitSuccess, isLoading, error }: InputStepProps)
             </div>
           </div>
 
-          {/* Audience scope toggles */}
+          {/* Audience scope toggles — behind the same disclosure as
+              the other advanced fields. Default "national" works for
+              99% of News Srshti broadcasts. */}
+          {showAdvanced && (
           <div className="mt-3">
             <p
               className="text-[12px] font-medium mb-1.5"
@@ -811,6 +842,104 @@ export function InputStep({ onSubmitSuccess, isLoading, error }: InputStepProps)
                 </button>
               ))}
             </div>
+          </div>
+          )}
+
+          {/*
+            Anchor (speaker) gender — grammatically critical for Hindi /
+            Hinglish output. The LLM uses this to pick masculine vs feminine
+            verb conjugations ("करता हूँ" vs "करती हूँ", etc.). Choosing
+            here, before the script is written, prevents the costly
+            regenerate-from-scratch that would otherwise be needed if the
+            user discovered the mismatch only after picking a voice.
+
+            English is largely gender-neutral in self-reference, but we
+            still capture the field so the downstream voice picker can
+            default to the matching preset on the Voice scene.
+          */}
+          <div className="mt-3">
+            <p
+              className="text-[12px] font-medium mb-1.5"
+              style={{ color: "var(--nf-text-secondary)" }}
+            >
+              Anchor voice
+            </p>
+            <div
+              className="flex gap-2"
+              role="group"
+              aria-label="Anchor speaker gender"
+            >
+              {([
+                { value: "female", label: "Female anchor" },
+                { value: "male",   label: "Male anchor"   },
+              ] as const).map(({ value, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setSpeakerGender(value)}
+                  className="px-3 py-1 text-[12px] font-medium rounded border transition-colors"
+                  style={{
+                    backgroundColor:
+                      speakerGender === value
+                        ? "var(--nf-accent)"
+                        : "var(--nf-surface-raised)",
+                    borderColor:
+                      speakerGender === value
+                        ? "var(--nf-accent)"
+                        : "var(--nf-border)",
+                    color:
+                      speakerGender === value
+                        ? "#fff"
+                        : "var(--nf-text-secondary)",
+                  }}
+                  aria-pressed={speakerGender === value}
+                  disabled={isLoading}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {(language === "hindi" || language === "hinglish") && (
+              <p
+                className="text-[11px] mt-1.5 leading-snug"
+                style={{ color: "var(--nf-text-secondary)" }}
+              >
+                Hindi grammar depends on the speaker's gender. Pick this
+                before generating — switching after will require a
+                regeneration to keep verbs and conjugations correct.
+              </p>
+            )}
+          </div>
+
+          {/*
+            Advanced-settings disclosure toggle. Surfaces Category,
+            Tone, Anchor format, and Audience scope — all of which
+            have sensible broadcast-quality defaults. Default
+            collapsed; power users open it when they need fine
+            control. The button is intentionally small/subtle so it
+            doesn't visually compete with the essential controls
+            above.
+          */}
+          <div className="mt-4 pt-3 border-t" style={{ borderColor: "var(--nf-border)" }}>
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="text-[11px] font-medium uppercase tracking-wider transition-colors hover:underline"
+              style={{ color: "var(--nf-text-secondary)" }}
+              aria-expanded={showAdvanced}
+              aria-controls="advanced-script-settings"
+            >
+              {showAdvanced ? "− Hide advanced settings" : "+ Advanced settings"}
+            </button>
+            {!showAdvanced && (
+              <p
+                className="text-[11px] mt-1 leading-snug"
+                style={{ color: "var(--nf-text-secondary)" }}
+              >
+                Category, tone, anchor format, audience scope — sensible
+                defaults applied. Open only if you need to override.
+              </p>
+            )}
           </div>
         </div>
 

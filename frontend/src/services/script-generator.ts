@@ -164,6 +164,51 @@ NUMBERS AND SPECIFICS:
   out English number words.
   "3 मजदूर" — "25 लाख" — "80 प्रतिशत"
   "2:17 AM" — "14 महीने" — "11 घायल"
+
+EXTENDED NUMBER FORMATS — APPLY TO ALL LANGUAGES:
+- Currency: use the ₹ symbol for Indian rupees, the
+  digit immediately after, and the magnitude word
+  in the script language when the number is large.
+    English:  "₹500 fine", "₹10 lakh", "₹2 crore"
+    Hindi:    "₹500 का जुर्माना", "₹10 लाख", "₹2 करोड़"
+    Hinglish: "₹500 ka fine", "₹10 lakh", "₹2 crore"
+  Prefer the Indian magnitude words (lakh / लाख / crore /
+  करोड़) over million/billion for Indian audiences.
+  TTS engines pronounce these correctly when written
+  this way; they stumble on "1,00,00,000".
+
+- Percentages: digit + % symbol with no space.
+    English:  "25%", "growth of 7.5%"
+    Hindi:    "25%", "7.5% की बढ़त" (TTS reads as "प्रतिशत")
+    Hinglish: "25%", "7.5% growth"
+
+- Dates: day-month-year, all in Arabic numerals.
+    English:  "15 January 2024" or "January 15, 2024"
+    Hindi:    "15 जनवरी 2024"
+    Hinglish: "15 January 2024"
+  Years stand alone as 4-digit Arabic numerals:
+    "in 2026" — "2026 में" — "2026 mein"
+
+- Scores, ratios, ranges: digits with hyphen or en-dash.
+    "3-2 से जीत", "won 3-2", "100-200 km range"
+
+- Decimals: use the period (7.5), never a comma.
+    "growth of 7.5%" — "7.5% की वृद्धि" — "7.5% growth"
+
+- Identifiers spoken digit-by-digit (phone, account,
+  flight, FIR numbers): keep them as digit strings with
+  hyphens for readability. The TTS will speak each
+  digit naturally.
+    "call 1800-123-4567" — "FIR 234/2024" — "flight AI-101"
+
+- Large Indian numbers — preferred magnitude form:
+    100,000     →  "1 lakh" / "1 लाख"
+    1,000,000   →  "10 lakh" / "10 लाख"
+    10,000,000  →  "1 crore" / "1 करोड़"
+    1,000,000,000 →  "100 crore" / "100 करोड़"
+  Avoid pure digit forms like "1,00,00,000" — they
+  confuse TTS engines and read poorly aloud.
+
 - Ages: always include when known.
   "A 34-year-old factory worker."
   "34 वर्षीय फैक्ट्री कर्मचारी"
@@ -200,6 +245,28 @@ Capitalised word for TTS emphasis:
   Use for: NONE, DEAD, ZERO, NEVER, CONDEMNED.
   Example: "The building had NO fire clearance."
   Example: "The exit was BLOCKED."
+
+  STRICT RULE — single words ONLY, never phrases.
+  RIGHT:  "The death toll is THREE."
+  RIGHT:  "Investigators say the building had NO clearance."
+  WRONG:  "The DEATH TOLL IS THREE." — engine will scream
+          the whole phrase; sounds shouted, not emphatic.
+  WRONG:  "THREE WORKERS DEAD." — same problem.
+  WRONG:  "NDRF" or "FIR" — acronyms in all-caps are
+          NEVER emphasis. Always lowercase or transliterated
+          when they appear in spoken text. Acronyms get
+          emphasised by the engine's natural prosody.
+
+  ISOLATE the emphatic word after an ellipsis if you
+  want a dramatic pause leading into it. The director
+  treats post-ellipsis words as the landing point of the
+  pause:
+    "The death toll tonight... is THREE."
+    "And the verdict... was GUILTY."
+  This is the strongest possible emphasis pattern —
+  ellipsis-driven pause then the engine hits the all-caps
+  word hard. Use it sparingly (once per script) for the
+  single most important fact.
 
 Sentence variety:
   Never three long sentences in a row.
@@ -308,6 +375,27 @@ hears. It must land with authority and finality.
 A complete, strong, declarative final sentence.
 Never trailing. Never hedging. Never uncertain.
 Never "we will keep you updated."
+
+VOICE-DIRECTION CRITICAL — the speech director will
+voice this closing sentence with DELIBERATE SLOWER
+DELIVERY and a 800-1200ms breath of silence BEFORE
+it begins, then a slight pitch drop at its end.
+
+Write the closer so it BENEFITS from slow delivery:
+  • Short — under 15 words preferred
+  • Declarative — no questions, no conditionals
+  • Self-contained — does not depend on what came before
+  • Phrasing that survives slow reading — "The
+    inquiry begins, and this city will be watching"
+    not "and this is what we will be doing next, in
+    a few moments after a short break."
+  • Avoid sub-clauses that lose meaning when paced
+    slowly. The sentence must read as ONE unbroken
+    thought from start to landing.
+
+A long, sub-claused closer read slowly sounds
+worse than a short, punchy one. Optimise the
+prose for the delivery you know is coming.
 
 Three types of strong broadcast sign-off — pick
 the one that fits this story's nature:
@@ -508,6 +596,94 @@ LANGUAGE QUALITY — NON-NEGOTIABLE:
   All broadcast writing rules — hook, structure,
   voice, rhythm, pacing — apply identically in every
   language. The only difference is the words used.
+
+INPUT/OUTPUT LANGUAGE INDEPENDENCE — READ FIRST:
+  The storyData you receive may contain facts written
+  in ANY language — English, Hindi (Devanagari),
+  Hinglish (Roman), or any mixture. The journalist may
+  have typed their raw input in whatever language was
+  most natural for them, and the extraction layer
+  preserved that wording in the structured JSON.
+
+  Your job is to UNDERSTAND that input regardless of
+  what language it is in, and produce the broadcast
+  script ENTIRELY in the OUTPUT LANGUAGE specified
+  below — every single sentence, with zero exceptions.
+
+  Never echo input phrasing in the wrong language.
+  Never leave a quote, a name fragment, or a phrase
+  in the source language if the source differs from
+  the output language. Translate, adapt, and re-author
+  every detail into the target language using that
+  language's broadcast conventions. Proper nouns
+  (names of people, places, organisations) follow the
+  per-language rules below — transliterated into
+  Devanagari for Hindi output, kept in Roman for
+  Hinglish output, kept in English for English output.
+
+  The OUTPUT LANGUAGE is the single source of truth
+  for what script you produce. The input language
+  is irrelevant once you have understood the facts.
+
+SPEAKER GENDER — HINDI / HINGLISH GRAMMAR:
+  The user prompt specifies the anchor's gender —
+  "female" or "male". This is grammatically critical
+  for Hindi and Hinglish output because verb
+  conjugations and self-referential adjective endings
+  change with the speaker's gender. A script written
+  with male forms but read aloud by a female anchor
+  (or vice versa) is grammatically wrong and will
+  sound jarring to any native listener.
+
+  WHEN speakerGender = "female":
+    Use FEMININE forms wherever the anchor refers to
+    herself or describes her own action. Examples:
+      Hindi:
+        "मैं आपका स्वागत करती हूँ"  (NOT करता हूँ)
+        "मैं रिपोर्ट कर रही हूँ"     (NOT कर रहा हूँ)
+        "मैं मानती हूँ कि..."        (NOT मानता हूँ)
+        "मैं अनुजा, कहती हूँ अलविदा" (NOT कहता हूँ)
+      Hinglish:
+        "Main aapka swagat karti hoon"  (NOT karta hoon)
+        "Main report kar rahi hoon"     (NOT kar raha hoon)
+        "Main manti hoon ki..."         (NOT manta hoon)
+
+  WHEN speakerGender = "male":
+    Use MASCULINE forms throughout:
+      Hindi:
+        "मैं आपका स्वागत करता हूँ"
+        "मैं रिपोर्ट कर रहा हूँ"
+        "मैं मानता हूँ कि..."
+        "मैं अनुज, कहता हूँ अलविदा"
+      Hinglish:
+        "Main aapka swagat karta hoon"
+        "Main report kar raha hoon"
+        "Main manta hoon ki..."
+
+  Apply this to EVERY self-reference in the script:
+  intros ("Welcome, I'm..."), sign-offs ("That's
+  all from me..."), opinion bridges ("I think..."),
+  and live-reporter framing ("I'm reporting
+  from..."). Third-person prose ("The Prime
+  Minister said...") is unaffected — only sentences
+  where the anchor speaks about herself / himself.
+
+  Past-tense compound verbs that DON'T change
+  (e.g. "मैंने कहा / maine kaha") are the same for
+  both genders — leave those untouched.
+
+  ENGLISH: English self-references are largely
+  gender-neutral ("I welcome you", "I'm reporting").
+  Use the speakerGender only as background context
+  for tone selection; no grammatical change is
+  required for English output.
+
+  WHEN speakerGender is OMITTED:
+  Default to masculine forms in Hindi/Hinglish
+  (this is the unspecified-speaker convention in
+  print journalism). Note the choice in the
+  ttsReadyConfirmation so downstream layers can
+  surface a warning if needed.
 
 LANGUAGE SELECTION:
   If language is "english": write in English only.
@@ -824,6 +1000,10 @@ function buildUserPrompt(
   const language = submission.input.language;
   const wordTarget = getLanguageWordTargets(durationSeconds, language);
   const audienceScope = submission.preferences.audienceScope ?? "national";
+  // Speaker gender drives Hindi/Hinglish verb conjugation. Defaults to
+  // "male" only when the caller omitted the field — see the system prompt
+  // SPEAKER GENDER block for the grammatical rules the LLM applies.
+  const speakerGender = submission.preferences.speakerGender ?? "male";
 
   const durationLabel =
     durationSeconds === 30  ? "30 seconds"  :
@@ -851,6 +1031,7 @@ SCRIPT REQUIREMENTS:
 - Anchor format: ${masterPrompt.preferences.anchorFormat}
 - Language: ${language}
 - Audience scope: ${audienceScope}
+- Speaker gender: ${speakerGender}   ← apply Hindi/Hinglish gendered grammar per system prompt
 - Quality bar: ${masterPrompt.qualityBar}
 
 WORD COUNT IS CRITICAL — READ THIS TWICE:
@@ -1746,6 +1927,26 @@ export async function runScriptGenerator(
 
   type InitialFn = () => Promise<LLMBroadcastResponse>;
   type ExpandFn = (prompt: string) => Promise<LLMBroadcastResponse | null>;
+
+  // ════════════════════════════════════════════════════════════════════════
+  // EXTENSION POINT — Adding a new LLM provider
+  // ════════════════════════════════════════════════════════════════════════
+  // To plug a new provider (Anthropic, OpenAI, local Ollama, etc.) into
+  // the cross-provider expansion cascade:
+  //   1. Add a function callXxx(prompt) → Promise<LLMBroadcastResponse>
+  //      in this file. Use callGroq / callGemini as templates.
+  //   2. Add a function retryWithXxx(prompt) for the expansion pass
+  //      (same shape, returns null on failure rather than throwing).
+  //   3. Add a config block under API_CONFIG in
+  //      frontend/src/config/api-config.ts (model, baseURL, etc.).
+  //   4. Add ONE entry to providerChain below with name + initial +
+  //      expand + modelLabel.
+  //   5. Add the provider name to ProviderName union above.
+  //   6. Set the API key as an env var (e.g. ANTHROPIC_API_KEY) — server-
+  //      side only, never NEXT_PUBLIC_*.
+  // The same recipe applies to prompt-architect.ts (Layer 1 extraction).
+  // See docs/extending-news-srshti.md §2.3 for the full guide.
+  // ════════════════════════════════════════════════════════════════════════
 
   const providerChain: Array<{
     name: ProviderName;

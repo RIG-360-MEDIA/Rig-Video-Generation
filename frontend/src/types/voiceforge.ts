@@ -53,6 +53,36 @@ export interface GenerateRequest {
    * — appropriate only for the "Quick voiceover" path).
    */
   require_cloning?: boolean;
+  /**
+   * When false (default), broadcast-quality engines (Fish / Voxtral / XTTS)
+   * are the only acceptable engines. If all of them are unavailable, the
+   * backend returns 503 with a structured payload so the UI can show a
+   * modal: wait + retry, opt in to draft, or cancel.
+   *
+   * When true, Edge TTS (cloud, draft quality, preset only) is permitted
+   * as a final fallback. Set this AFTER showing the user that no
+   * broadcast-quality engine is available and they explicitly accepted a
+   * draft. Never set it silently — Edge sounds noticeably worse and
+   * the user must consent.
+   */
+  allow_draft_fallback?: boolean;
+}
+
+/**
+ * Structured payload returned in the `detail` field of a 503 response
+ * from /generate when no engine could serve the request.
+ *
+ * Shape mirrors the FastAPI side (main.py). The frontend uses `code` to
+ * branch UX: `GPU_ENGINES_UNAVAILABLE` means broadcast engines are merely
+ * down and the user can retry / accept a draft; `NO_ENGINE_AVAILABLE`
+ * means a permanent configuration issue with nothing the user can do.
+ */
+export interface GenerateUnavailableDetail {
+  code: "GPU_ENGINES_UNAVAILABLE" | "NO_ENGINE_AVAILABLE";
+  message: string;
+  broadcast_quality_available: boolean;
+  draft_available: boolean;
+  retry_hint_seconds: number | null;
 }
 
 /**

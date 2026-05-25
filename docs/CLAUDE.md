@@ -104,7 +104,7 @@ robotic, low-quality audio is acceptable. Edge TTS is emergency-only — never t
 |-------------|------|----------|-------|--------|-------------|------|-------------|---------|
 | Edge TTS | Emergency fallback | EN / HI / Hinglish | Phase 1 | ACTIVE ✅ | Runs in-process (no server needed) | N/A | 0 GB | MIT |
 | XTTS v2 | Universal fallback (GPU) | EN / HI / Hinglish | Phase 1 | ACTIVE ✅ (model downloaded) | Loads model into GPU via TTS pip package | N/A | ~4 GB | CPML (non-commercial) |
-| Voxtral TTS | Hindi/Hinglish preset voices | HI / Hinglish | Phase 2 | ACTIVE ✅ | WSL2 Terminal 1: `bash /mnt/c/VoiceForge/scripts/start_voxtral.sh` | 8091 | ~12 GB (bfloat16, util 0.5) | CC BY-NC 4.0 |
+| Voxtral TTS | Hindi/Hinglish preset voices | HI / Hinglish | Phase 2 | ACTIVE ✅ | WSL2 Terminal 1: `bash /mnt/c/NewsSrshti/scripts/start_voxtral.sh` | 8091 | ~12 GB (bfloat16, util 0.5) | CC BY-NC 4.0 |
 | Fish Speech 1.5 (fish_s2_pro) | Retired — replaced by S2 Pro V2 | EN | Phase 2 | RETIRED ❌ (file kept on disk; removed from routing) | N/A — do not start | 8092 | ~12 GB (fp16 --half) | Fish Audio Research License |
 | Fish S2 Pro V2 (fish_s2_pro_v2) | Primary — all languages, all cloning | EN / HI / Hinglish | Phase 2 | ACTIVE ✅ | WSL2: `bash ~/start_s2pro_bg.sh` | 8093 | ~6–8 GB (fp16) | Fish Audio Research License |
 
@@ -212,8 +212,8 @@ X-Language: en                    (language of generated audio)
 ## 8. FOLDER STRUCTURE
 
 ```
-C:\VoiceForge\
-│
+C:\NewsSrshti\                   ← TRIJYA-7 backend install location (renamed from
+│                                  C:\VoiceForge\ on 2026-05-25 — see SESSION LOG)
 ├── CLAUDE.md                    ← THIS FILE — full project brain, read first always
 ├── README.md                    ← One-paragraph description for new developers
 │
@@ -291,7 +291,7 @@ C:\VoiceForge\
 
 ### Start the Backend (on TRIJYA-7)
 ```bash
-cd C:\VoiceForge\server
+cd C:\NewsSrshti\server
 pip install -r requirements.txt
 # For PyTorch with CUDA (run once):
 pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121
@@ -301,7 +301,7 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
 ### Start the Frontend (on dev laptop or TRIJYA-7)
 ```bash
-cd C:\VoiceForge\client
+cd C:\NewsSrshti\client
 npm install          # Already done in P9 — skip if node_modules exists
 npm run dev          # Dev server at http://localhost:3000
 npm run build        # Production build (verified clean in P9)
@@ -332,7 +332,7 @@ Two services must be running on TRIJYA-7. Start them in this order every session
 ```bash
 # ── TERMINAL 1 — Voxtral TTS (WSL2, Hindi/Hinglish, port 8091) ──────────────
 # Open WSL2 terminal on TRIJYA-7:
-bash /mnt/c/VoiceForge/scripts/start_voxtral.sh
+bash /mnt/c/NewsSrshti/scripts/start_voxtral.sh
 # Wait for: "Uvicorn running on http://0.0.0.0:8091"
 # Uses ~12 GB VRAM (bfloat16, gpu-memory-utilization 0.5)
 
@@ -344,9 +344,10 @@ bash ~/start_s2pro_bg.sh
 # Uses ~6–8 GB VRAM (fp16)
 
 # ── FastAPI Backend (Task Scheduler, port 8000) ───────────────────────────────
-# Backend is owned by VoiceForgeBackend scheduled task on TRIJYA-7.
+# Backend is owned by NewsSrshtiBackend scheduled task on TRIJYA-7
+# (renamed from VoiceForgeBackend on 2026-05-25).
 # Trigger via laptop: run start_voiceforge.ps1
-# Or manually on TRIJYA-7: schtasks /Run /TN VoiceForgeBackend
+# Or manually on TRIJYA-7: schtasks /Run /TN NewsSrshtiBackend
 ```
 
 **VRAM total: ~18–20 GB. Fish 1.5 (port 8092) is retired — do NOT start it.**
@@ -355,14 +356,14 @@ bash ~/start_s2pro_bg.sh
 
 From the dev laptop, `start_voiceforge.ps1` can automate the port proxy and browser open:
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\VoiceForge\start_voiceforge.ps1
+powershell -ExecutionPolicy Bypass -File C:\NewsSrshti\start_voiceforge.ps1
 ```
-This triggers the `VoiceForgeBackend` scheduled task on TRIJYA-7, waits for `/health`, opens
+This triggers the `NewsSrshtiBackend` scheduled task on TRIJYA-7, waits for `/health`, opens
 `http://localhost:3000`. The WSL2 engines (Voxtral, Fish) still need to be started manually.
 
 ### Frontend (Dev Laptop)
 ```bash
-cd C:\VoiceForge\client
+cd C:\NewsSrshti\client
 npm run dev          # Dev server at http://localhost:3000
 npm run type-check   # TypeScript check (alias for tsc --noEmit)
 ```
@@ -432,6 +433,69 @@ See `PHASE2_HEALTH_REPORT.md` for full startup sequence and VRAM budget.
 - NEVER hardcode TRIJYA-7's IP address or Tailscale address in any source file
 - NEVER hardcode passwords, API keys, or credentials anywhere
 - All server addresses go in `.env.local` (frontend) or `.env` (backend) — both gitignored
+
+**TRIJYA-7 shared-tenant rules — NON-NEGOTIABLE:**
+TRIJYA-7 is a shared physical workstation used by multiple individuals
+in the office. News Srshti is a GUEST on that machine, not the owner.
+
+- NEVER kill, restart, or interfere with any process we did not start
+  (Ollama, other ML jobs, browsers, IDEs, system apps, anyone's Python
+  scripts, etc.). When VRAM is tight, the answer is **wait** or use a
+  shorter script — never "free up memory" by terminating someone else's
+  work.
+- NEVER `wsl --shutdown`, reboot Windows, or perform any system-wide
+  reset. That nukes everyone's in-progress work.
+- NEVER modify, delete, or read files outside our own project trees
+  (`C:\NewsSrshti\` on TRIJYA-7, `C:\Users\ASUS\OneDrive\Desktop\VoiceForgeStudio\`
+  on the dev laptop, `C:\NewsSrshti\logs\` on TRIJYA-7).
+- NEVER change global system settings, GPU driver settings, or Windows
+  Task Scheduler tasks we didn't create. Our scheduled tasks are exactly:
+  `NewsSrshtiBackend`, `NewsSrshtiVoxtral`, `NewsSrshtiFish`,
+  `NewsSrshtiSetupVoxtral`, `NewsSrshtiSetupFish`, `NewsSrshtiWSLKeeper`.
+  (Pre-2026-05-25 these were `VoiceForge*` — all renamed in the
+  TRIJYA-7 folder rename. Nothing else.)
+- The on-demand engine lifecycle (Task #29) is a POLITE tenant — it
+  probes free VRAM and either fits or fails fast. It never evicts
+  another tenant's allocation.
+- When in doubt, do nothing on TRIJYA-7 and report the situation. The
+  cost of waiting is small; the cost of breaking someone else's work
+  is significant trust damage.
+
+**UI simplicity principle (agreed 2026-05-25):**
+"Show only what the user must decide; default or hide the rest."
+
+The user generates a broadcast with FOUR always-visible decisions:
+  1. Topic / source text
+  2. Output language
+  3. Duration
+  4. Anchor voice (Female / Male / library voice)
+
+Everything else (category, tone, anchor format, audience scope,
+speech-direction style/pause/emphasis/rate) is auto-derived or
+behind an "Advanced settings" disclosure. The director infers
+style_intent from the script tone — no separate Direction panel.
+
+Checklist for every new UI control:
+  □ Must the user decide this, or can we decide for them?
+  □ Is there a broadcast-safe default for 90% of cases?
+  □ If we still must surface it, does it belong behind a disclosure?
+
+A clean focused UI produces better broadcasts than a knob-laden
+one — because the user spends attention on the topic and voice,
+not on knob-twiddling.
+
+**Process-identification rule (lesson learned 2026-05-25):**
+The command-line pattern alone is NOT sufficient to identify a process
+as ours. Multiple tenants on TRIJYA-7 run Python services with
+similar-looking `uvicorn main:app --host 127.0.0.1 --port 8000`
+invocations. A process is provably ours ONLY when its
+**ExecutablePath** points inside `C:\NewsSrshti\` (TRIJYA-7),
+`C:\Users\ASUS\OneDrive\Desktop\VoiceForgeStudio\` (laptop), or
+`/home/admi/voiceforge_env/` (WSL2 venv — name retained for
+internal-path safety; see 2026-05-25 SESSION LOG entry). Generic paths
+like `C:\Program Files\Python311\python.exe` are NOT sufficient — they
+could be anyone's. Verify with `Get-CimInstance Win32_Process -Filter
+'ProcessId=<PID>'` and check `ExecutablePath` before killing.
 
 **Audio pipeline rules:**
 - Edge TTS produces draft-quality audio only — no voice cloning, no custom voices
@@ -1081,6 +1145,54 @@ See `PHASE2_HEALTH_REPORT.md` for full startup sequence and VRAM budget.
                POST /generate with tone_preset="breaking_news" → 200 OK, engine_used=fish_s2_pro_v2,
                  2.93s audio, 258 KB WAV ✅.
                TypeScript: npx tsc --noEmit → 0 errors ✅.
+[2026-05-25] TRIJYA-7 INFRA — Folder + scheduled-task rename (atomic, with rollback):
+             Renamed TRIJYA-7 backend install from `C:\VoiceForge\` → `C:\NewsSrshti\` so the
+             on-disk name matches the project ("VoiceForge" was the pre-integration name; the
+             integrated platform is News Srshti). User explicitly requested "Option B (full rename)
+             with the Most Careful and precise manner. No mistakes."
+             WINDOWS FOLDER: `Rename-Item C:\VoiceForge C:\NewsSrshti` — atomic, no copy.
+             BAT FILES (all updated via SFTP, inside the renamed folder):
+               launch_backend.bat       → `cd /mnt/c/NewsSrshti/server` + uvicorn
+               launch_voxtral.bat       → `bash /mnt/c/NewsSrshti/scripts/start_voxtral.sh`
+               launch_fish.bat          → `bash /mnt/c/NewsSrshti/scripts/start_fish.sh`
+               launch_setup_voxtral.bat, launch_setup_fish.bat, start_uvicorn.bat,
+               restart_uvicorn.sh — all path-updated.
+             SCHEDULED TASKS (all 6 migrated to NewsSrshti* names; old VoiceForge* deleted):
+               NewsSrshtiBackend       Running   → C:/NewsSrshti/launch_backend.bat
+               NewsSrshtiVoxtral       Disabled  → C:/NewsSrshti/launch_voxtral.bat
+               NewsSrshtiFish          Disabled  → C:/NewsSrshti/launch_fish.bat
+               NewsSrshtiSetupVoxtral  Ready
+               NewsSrshtiSetupFish     Ready
+               NewsSrshtiWSLKeeper     Ready
+               Migration path: Export-ScheduledTask XML → patch task name + bat paths →
+               schtasks /Change /RU /RP (LogonType=Password tasks need explicit creds even
+               when only changing /TR). DD/MM/YYYY date format required for /SD on this
+               locale (`12/31/2099` silently failed; `31/12/2099` succeeded).
+             DELIBERATELY NOT RENAMED (technical-safety reasons documented in CLAUDE.md):
+               `/home/admi/voiceforge_env/` — venv has absolute paths hardcoded in
+                 `pyvenv.cfg`, activate scripts, and every console-script shebang.
+                 Renaming breaks pip/uvicorn/every CLI. Zero external references; safe to keep.
+               `/home/admi/voiceforge.log` — historical-log continuity (single tail follows
+                 the backend across the rename boundary).
+             VERIFIED POST-SWITCHOVER:
+               schtasks: NewsSrshtiBackend = Running.
+               /health → {"status":"ok","phase":2,"uptime_seconds":3.0,
+                          "started_at":"2026-05-25T16:14:10.242162+00:00"}.
+               WSL `ps`: `cd /mnt/c/NewsSrshti/server && python3 -m uvicorn main:app
+                 --host 0.0.0.0 --port 8000` ← live process on the new path.
+               All 6 old `VoiceForge*` tasks gone (`schtasks /Delete /F`).
+             ROLLBACK MATERIALS preserved at `C:\_rename_backup_20260525\` on TRIJYA-7:
+               6 original task XMLs + 13 original bat files + server.env snapshot.
+               Revert recipe: rename folder back, re-register XMLs — ~3 min of work.
+             CLAUDE.md: all current-state references updated `C:\VoiceForge\` → `C:\NewsSrshti\`,
+               `/mnt/c/VoiceForge/` → `/mnt/c/NewsSrshti/`, `VoiceForge*Backend|Voxtral|Fish` →
+               `NewsSrshti*`. Historical SESSION LOG entries preserved verbatim — they document
+               what the paths actually were at the time and changing them would falsify history.
+             FOLLOW-UPS (not blocking, flagged here for awareness):
+               • `backend/config.py` TASK_NAME_* defaults still read "VoiceForgeBackend" etc.
+                 Only matters once the on-demand lifecycle (Task #29) drives engines. Either bump
+                 the defaults to "NewsSrshtiBackend"/etc. OR add explicit TASK_NAME_* lines to
+                 TRIJYA-7's `.env`.
 ```
 
 ---
@@ -1224,14 +1336,17 @@ The orchestrator just calls `/generate` and gets audio.
 
 ### Key File Locations
 
-#### Laptop (C:\VoiceForge\)
+#### Laptop (C:\Users\ASUS\OneDrive\Desktop\VoiceForgeStudio\)
+The active News Srshti project on the dev laptop. (Legacy standalone
+VoiceForge tree at C:\Users\ASUS\OneDrive\Desktop\VoiceForge\ is unused
+once News Srshti was integrated — see 2026-05-25 SESSION LOG.)
 ```
-C:\VoiceForge\
-├── CLAUDE.md                          ← This file
+C:\Users\ASUS\OneDrive\Desktop\VoiceForgeStudio\
+├── docs\CLAUDE.md                     ← This file
 ├── start_voiceforge.ps1               ← Laptop startup script (triggers Task Scheduler, opens browser)
 ├── stop_voiceforge.ps1                ← Teardown: pkill uvicorn, remove port proxies, kill node
-├── setup_trijya7.ps1                  ← One-time setup: creates VoiceForgeBackend scheduled task on TRIJYA-7
-├── server\
+├── setup_trijya7.ps1                  ← One-time setup: creates NewsSrshtiBackend scheduled task on TRIJYA-7
+├── backend\                           ← (mirrors what's deployed at C:\NewsSrshti\server on TRIJYA-7)
 │   ├── .env                           ← All engine config (FISH_S2PRO_HOST=100.92.126.27, ports, etc.)
 │   ├── engine\
 │   │   ├── fish_s2pro_engine.py       ← Fish S2 Pro V2 adapter (ACTIVE, all languages)
@@ -1241,24 +1356,26 @@ C:\VoiceForge\
 │       ├── anchor_female_en_reference.wav
 │       ├── anchor_female_hi_reference.wav
 │       └── anchor_male_en_reference.wav  ← (may or may not exist — check Voices page)
-├── client\
-│   ├── lib\audioStore.ts              ← Module-level blob URL cache (session-scoped, LRU 15)
+├── frontend\
+│   ├── src\lib\audioStore.ts          ← Module-level blob URL cache (session-scoped, LRU 15)
 │   └── .env.local                     ← NEXT_PUBLIC_API_URL=http://100.92.126.27:8000
 └── scripts\
     ├── start_voxtral.sh               ← Starts vLLM-Omni on port 8091
     └── start_fish.sh                  ← Starts Fish Speech 1.5 on port 8092
 ```
 
-#### TRIJYA-7 (Windows: C:\VoiceForge\ | WSL2: /mnt/c/VoiceForge/)
+#### TRIJYA-7 (Windows: C:\NewsSrshti\ | WSL2: /mnt/c/NewsSrshti/)
+Renamed from `C:\VoiceForge\` → `C:\NewsSrshti\` on 2026-05-25. All
+scheduled tasks and bat files inside were updated atomically.
 ```
-C:\VoiceForge\server\
+C:\NewsSrshti\server\
 ├── main.py                            ← FastAPI app (live, uvicorn --reload)
 ├── config.py                          ← Settings (FISH_S2PRO_HOST, FISH_S2PRO_PORT, etc.)
-├── .env                               ← REFERENCE_AUDIO_DIR=/mnt/c/VoiceForge/server/reference_audio
+├── .env                               ← REFERENCE_AUDIO_DIR=/mnt/c/NewsSrshti/server/reference_audio
 │                                         FISH_S2PRO_HOST=100.92.126.27, FISH_S2PRO_PORT=8093
 └── engine\fish_s2pro_engine.py        ← Deployed (with _prepare_text); not active until restart
 
-C:\VoiceForge\launch_backend.bat       ← Batch file run by VoiceForgeBackend Task Scheduler task
+C:\NewsSrshti\launch_backend.bat       ← Batch file run by NewsSrshtiBackend Task Scheduler task
 
 WSL2 (/home/admi/):
 ├── fish-speech-s2pro\                 ← Fish S2 Pro V2 source code
@@ -1266,12 +1383,15 @@ WSL2 (/home/admi/):
 │   └── tools\api_server.py            ← API server entrypoint
 ├── s2pro_env\                         ← Python venv for S2 Pro
 ├── start_s2pro_bg.sh                  ← Starts S2 Pro on port 8093 (fuser kill, setsid daemonize)
-├── voiceforge_env\                    ← Python venv for FastAPI backend (uvicorn, fastapi, etc.)
-└── voiceforge.log                     ← Backend stdout log
+├── voiceforge_env\                    ← Python venv for FastAPI backend — name deliberately retained;
+│                                         venvs hardcode absolute paths internally (pyvenv.cfg,
+│                                         every console-script shebang) so renaming would break pip,
+│                                         uvicorn, every CLI tool. Internal-only, zero external refs.
+└── voiceforge.log                     ← Backend stdout log — name retained for historical-log continuity
 
 WSL2 scripts:
-├── /mnt/c/VoiceForge/scripts/start_voxtral.sh   ← Starts vLLM-Omni on port 8091
-└── /mnt/c/VoiceForge/scripts/start_fish.sh      ← Starts Fish Speech 1.5 on port 8092
+├── /mnt/c/NewsSrshti/scripts/start_voxtral.sh   ← Starts vLLM-Omni on port 8091
+└── /mnt/c/NewsSrshti/scripts/start_fish.sh      ← Starts Fish Speech 1.5 on port 8092
 ```
 
 #### Network

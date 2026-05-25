@@ -84,8 +84,26 @@ log = logging.getLogger("voxtral_server")
 MODEL_NAME: str = "mistralai/Voxtral-4B-TTS-2603"
 SAMPLE_RATE: int = 24_000           # Voxtral output sample rate
 MAX_TOKENS: int = 2500
-# Cap VRAM usage so Fish S2 Pro can fit alongside us on a 24 GB RTX 4090.
-# 0.5 = ~12 GB which matches Voxtral-4B's actual requirement; rest goes to Fish.
+# Cap VRAM usage so Fish S2 Pro v2 (the PRIMARY engine — broadcast cloning
+# for all languages) gets maximum headroom on the 24 GB RTX 4090.
+#
+# Fish is first priority because it handles cloned voices for English AND
+# Hindi AND Hinglish at broadcast quality. Voxtral is secondary — it only
+# matters for the Hindi/Hinglish Quick voiceover (no-cloning) path.
+#
+# Math:
+#   - Voxtral (4B bfloat16) at 0.4 utilization = ~9.6 GB — fits with minimal KV cache
+#   - Fish at idle = ~4 GB; grows to ~12-14 GB during long generation
+#   - Baseline (dwm, drivers, WSL overhead) = ~4 GB
+#   - Peak total = ~24 GB (right at the ceiling but tolerable)
+#
+# Previously 0.5 (12 GB) was safe but left Fish only 8 GB of growth room —
+# tight for 3-minute scripts. Dropping to 0.4 frees 2.4 GB for Fish's KV cache.
+# Empirically verified on the RTX 4090: Voxtral 4B has a HARD FLOOR of ~12 GB.
+#   - 0.40 (9.6 GB) → StageEngineCoreProc dies during init (verified)
+#   - 0.45 (10.8 GB) → StageEngineCoreProc dies during init (verified)
+#   - 0.50 (12.0 GB) → boots and runs (verified)
+# Cannot go lower without breaking Voxtral.
 GPU_MEMORY_UTILIZATION: float = 0.5
 GEN_LOCK = threading.Lock()         # serialise generations → bounded VRAM
 

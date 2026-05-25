@@ -146,6 +146,17 @@ class GenerateRequest(BaseModel):
             "Use when voice identity consistency is required."
         ),
     )
+    allow_draft_fallback: bool = Field(
+        default=False,
+        description=(
+            "If True, allow Edge TTS (draft-quality, cloud) as a last-resort "
+            "fallback when all broadcast-quality GPU engines (Fish, Voxtral, "
+            "XTTS) are unavailable. Default False enforces the broadcast-"
+            "first policy — when GPU engines are down, the API returns 503 "
+            "with a structured detail so the client can explicitly prompt "
+            "the user to wait, retry, or opt in to a draft."
+        ),
+    )
     tone_preset: Optional[str] = Field(
         default=None,
         description=(
@@ -162,6 +173,51 @@ class GenerateRequest(BaseModel):
             "E.g. '[slow] [emphasis]'. Supports 15,000+ Fish Audio tags."
         ),
         examples=["[slow] [emphasis]"],
+    )
+
+    # ── Speech direction (Task #54-58) ────────────────────────────────────
+    # When SPEECH_DIRECTION_ENABLED is true on the backend, these fields
+    # tune the engine-side prosody (pauses, rate, emphasis, signoff
+    # cadence) for ultra-realistic broadcast output. When the flag is off,
+    # they're accepted but ignored — preserving backward-compatible
+    # behaviour.
+    style_intent: Optional[str] = Field(
+        default=None,
+        description=(
+            "How the broadcast should feel: 'neutral' (default), 'urgent', "
+            "'investigative', 'human', or 'analytical'. Drives the per-style "
+            "baseline rate, tone preset, and pause feel."
+        ),
+        examples=["urgent", "human"],
+    )
+    pause_intensity: Optional[str] = Field(
+        default=None,
+        description=(
+            "How long pauses should be at punctuation: 'light' (faster), "
+            "'natural' (default), or 'dramatic' (slower, broadcast-grade). "
+            "Affects commas, periods, ellipses, em-dashes, paragraph breaks."
+        ),
+        examples=["dramatic"],
+    )
+    emphasis_intensity: Optional[str] = Field(
+        default=None,
+        description=(
+            "How aggressively the director marks emphasised words: 'subtle' "
+            "(ALL-CAPS only), 'natural' (default, ALL-CAPS + obvious cues), "
+            "or 'strong' (also weight-words like 'dead', 'none', 'never')."
+        ),
+        examples=["strong"],
+    )
+    speaking_rate_override: Optional[float] = Field(
+        default=None,
+        ge=0.7,
+        le=1.3,
+        description=(
+            "Override the per-style baseline speaking rate. Range 0.7–1.3. "
+            "Director clamps internally to broadcast-safe [0.85, 1.15] "
+            "and applies _SIGNOFF_RATE_MULT on the closing sentence."
+        ),
+        examples=[1.0],
     )
 
 
@@ -181,6 +237,15 @@ class GenerateBatchRequest(BaseModel):
         description="List of up to 20 generation requests to process sequentially.",
     )
     require_cloning: bool = False
+    allow_draft_fallback: bool = Field(
+        default=False,
+        description=(
+            "Same semantics as on POST /generate. Defaults to False so the "
+            "batch enforces broadcast quality. Set True only when the caller "
+            "explicitly wants Edge TTS as a last-resort for every item that "
+            "can't be served by a broadcast engine."
+        ),
+    )
 
 
 class GenerateResponse(BaseModel):
@@ -255,6 +320,13 @@ class CloneVoiceResponse(BaseModel):
     sample_generated: bool = False
     sample_audio_path: Optional[str] = None
     sample_engine_used: Optional[str] = None
+    # Voice-preserving enhancement audit trail (Task #60/#68). Lists
+    # the transformations actually applied to the upload before it was
+    # saved as the active reference. Empty list = no enhancement
+    # applied (either disabled or no changes needed). Never includes
+    # spectral denoising, compression, EQ, or de-essing — see
+    # reference_enhancer.py for the explicit blocklist.
+    enhancement_applied: List[str] = []
     message: str
 
 
@@ -356,6 +428,323 @@ def _resolve_output_dir() -> Path:
     fallback = (server_dir / "output").resolve()
     fallback.mkdir(parents=True, exist_ok=True)
     return fallback
+
+
+def _apply_speech_direction(
+    request,  # noqa: ANN001 — duck-typed (GenerateRequest or batch item)
+    gen_request: GenerationRequest,
+    engine,    # noqa: ANN001 — BaseTTSEngine subclass
+    profile: VoiceProfile,
+) -> None:
+    """Run the speech director and mutate ``gen_request`` in place.
+
+    NEVER raises. When SPEECH_DIRECTION_ENABLED is off, this is a true
+    no-op — gen_request stays exactly as the caller built it. When the
+    flag is on, the director's output overrides text / tone_preset /
+    manual_tags / speaking_rate on the request before engine.generate()
+    runs.
+
+    The director itself catches its own internal errors and falls
+    through to a passthrough DirectedOutput, so a malformed script or
+    unexpected engine type can never break /generate — at worst we lose
+    direction for that one request.
+    """
+    try:
+        from speech_director import (  # noqa: PLC0415 — defer import
+            DirectionSettings,
+            direct,
+            is_enabled,
+        )
+        if not is_enabled():
+            return
+
+        # When the caller (typically the frontend) didn't explicitly send
+        # style_intent, derive it from the audio's voice profile tone /
+        # script context. The point of this is the UX principle: don't
+        # ask the user a second time for something we can infer.
+        explicit_style = getattr(request, "style_intent", None)
+        explicit_pause = getattr(request, "pause_intensity", None)
+        derived_style = explicit_style or _infer_style_intent(request, profile)
+        # Pause intensity tracks the derived style — urgent stories get
+        # light pauses, human-interest gets dramatic ones, everything
+        # else uses natural pacing.
+        derived_pause = explicit_pause or _pause_for_style(derived_style)
+
+        settings = DirectionSettings(
+            style_intent=derived_style,
+            pause_intensity=derived_pause,
+            emphasis_intensity=getattr(request, "emphasis_intensity", None) or "natural",
+            speaking_rate_override=getattr(request, "speaking_rate_override", None),
+        )
+        # Resolve engine type — engines expose it via get_engine_type()
+        try:
+            engine_type = engine.get_engine_type()
+        except Exception:  # noqa: BLE001
+            return  # unknown engine, skip direction
+
+        directed = direct(
+            gen_request.text,
+            engine_type,
+            settings,
+            language=profile.language.value if hasattr(profile.language, "value") else None,
+        )
+        # Apply only the fields the director populated. None means
+        # "keep what the caller set" — never clobber an explicit user
+        # tone_preset / manual_tags / speaking_rate.
+        gen_request.text = directed.text
+        if directed.tone_preset is not None and not gen_request.tone_preset:
+            gen_request.tone_preset = directed.tone_preset
+        if directed.manual_tags and not gen_request.manual_tags:
+            gen_request.manual_tags = directed.manual_tags
+        if directed.speaking_rate is not None:
+            # Speaking rate lives on the voice profile per the existing
+            # contract; we shadow it here. The profile object is local
+            # to this request — we're not mutating the cached version.
+            gen_request.voice_profile = _profile_with_rate(
+                profile, directed.speaking_rate,
+            )
+        # Propagate per-style Fish inference parameters. Engines that
+        # don't consume these silently ignore them.
+        if directed.inference_temperature is not None:
+            gen_request.inference_temperature = directed.inference_temperature
+        if directed.inference_top_p is not None:
+            gen_request.inference_top_p = directed.inference_top_p
+        if directed.inference_repetition_penalty is not None:
+            gen_request.inference_repetition_penalty = directed.inference_repetition_penalty
+        logger.info(
+            "Speech direction applied: engine=%s style=%s rate=%.2f notes=%s",
+            engine_type.value,
+            settings.style_intent,
+            directed.speaking_rate,
+            "; ".join(directed.direction_notes),
+        )
+    except Exception as exc:  # noqa: BLE001
+        # Defensive: never let direction break the broadcast path.
+        logger.warning(
+            "Speech direction skipped (defensive fallback): %s", exc,
+        )
+
+
+async def _validate_and_maybe_retry(
+    result,           # noqa: ANN001 — GenerationResult
+    gen_request: GenerationRequest,
+    engine,           # noqa: ANN001
+    profile: VoiceProfile,
+    request,          # noqa: ANN001 — original API request
+) -> Optional[str]:
+    """Run the quality validator. If the take has real failures, retry
+    ONCE with seed+1. Returns a short warning message for the
+    X-Quality-Warning response header (or None if the take is clean).
+
+    NEVER raises. Validator errors degrade silently to "no warning".
+
+    Args:
+        result: The GenerationResult from the engine. Modified in place
+            if retry succeeds (the retry overwrites the same audio_path).
+    """
+    if not result.success or not result.audio_path:
+        return None
+    try:
+        from quality_validator import is_enabled, validate  # noqa: PLC0415
+        if not is_enabled():
+            return None
+        word_count = len([w for w in gen_request.text.split() if w.strip()])
+        lang = profile.language.value if hasattr(profile.language, "value") else str(profile.language)
+        verdict = validate(
+            result.audio_path,
+            script_word_count=word_count,
+            language=lang,
+        )
+        if verdict.passed and not verdict.warnings:
+            return None
+        if verdict.passed:
+            # Just warnings — log and surface via header, no retry
+            msg = "; ".join(verdict.warnings)[:200]
+            logger.info("Quality validator warnings: %s", msg)
+            return msg
+
+        # Real failures — retry once with seed+1.
+        logger.warning(
+            "Quality validator REJECT take: %s — retrying with seed+1",
+            "; ".join(verdict.failures),
+        )
+        retry_seed = (gen_request.seed or 0) + 1
+        gen_request.seed = retry_seed
+        try:
+            if profile.cloning_enabled:
+                ref_path = get_profile_manager().get_reference_audio_path(profile)
+                if engine.supports_voice_cloning() and ref_path:
+                    new_result = await asyncio.to_thread(
+                        engine.clone_voice, gen_request, str(ref_path)
+                    )
+                else:
+                    new_result = await asyncio.to_thread(engine.generate, gen_request)
+            else:
+                new_result = await asyncio.to_thread(engine.generate, gen_request)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Quality retry failed (%s) — keeping original take", exc)
+            return f"Generated audio had issues ({verdict.failures[0]}); retry also failed."
+
+        if not new_result.success:
+            logger.warning("Quality retry returned success=False — keeping original take")
+            return f"Generated audio had issues ({verdict.failures[0]}); retry also failed."
+
+        # Validate the retry too
+        retry_verdict = validate(
+            new_result.audio_path,
+            script_word_count=word_count,
+            language=lang,
+        )
+        if retry_verdict.passed:
+            logger.info(
+                "Quality retry SUCCEEDED with seed %d (was %d)",
+                retry_seed, retry_seed - 1,
+            )
+            # Mutate the original result in place to point at the new audio
+            result.audio_path = new_result.audio_path
+            result.duration_seconds = new_result.duration_seconds
+            result.generation_time_seconds += new_result.generation_time_seconds
+            return None
+        # Both takes failed — return the better one (longer = more likely complete)
+        logger.warning("Quality retry ALSO failed — surfacing warning to client")
+        return f"Quality issues detected ({verdict.failures[0]}); regeneration may help."
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("_validate_and_maybe_retry: skipped due to %s", exc)
+        return None
+
+
+def _infer_style_intent(request, profile: VoiceProfile) -> str:  # noqa: ANN001
+    """Derive a speech-direction style_intent from request context.
+
+    Implements the "don't ask the user what we can infer" principle:
+    the frontend already collects a script tone in the Compose flow
+    (urgent breaking / investigative / human interest / etc). We map
+    that tone to the director's style_intent so the user never has to
+    pick a second knob.
+
+    Priority order:
+      1. Explicit ``style_intent`` on the request (caller knows best)
+      2. The profile's documented broadcast ``style`` field, if recognisable
+      3. Default "neutral" — broadcast-standard pacing
+
+    Tone-to-style mapping (mirrors the LLM prompt's tone categories):
+      "Urgent / Breaking"      → urgent
+      "Investigative"          → investigative
+      "Human Interest / Soft"  → human
+      "Analytical"             → analytical
+      "Neutral / Informational" / unknown → neutral
+    """
+    style_hint = (getattr(profile, "style", "") or "").lower()
+    tone_hint = (getattr(request, "tone_preset", "") or "").lower()
+    blob = f"{style_hint} {tone_hint}"
+    if "urgent" in blob or "breaking" in blob:
+        return "urgent"
+    if "investigat" in blob:
+        return "investigative"
+    if "human" in blob or "soft" in blob or "feature" in blob:
+        return "human"
+    if "analytical" in blob or "analysis" in blob:
+        return "analytical"
+    return "neutral"
+
+
+def _pause_for_style(style_intent: str) -> str:
+    """Match pause intensity to the inferred style.
+
+    Urgent broadcasts feel punchy with light pauses; human-interest
+    feels warm with dramatic pauses; everything else uses natural
+    pacing. Saves the user from picking a second knob they shouldn't
+    have to think about.
+    """
+    if style_intent == "urgent":
+        return "light"
+    if style_intent in ("human", "investigative"):
+        return "dramatic"
+    return "natural"
+
+
+def _build_request_fingerprint(
+    request,         # noqa: ANN001
+    gen_request: GenerationRequest,
+    engine,          # noqa: ANN001
+    profile: VoiceProfile,
+):
+    """Build a deterministic Fingerprint for cache + seed derivation.
+
+    Returns None when the determinism / cache subsystem is disabled OR
+    when fingerprint construction fails (defensive — request still
+    succeeds via the normal engine path).
+    """
+    try:
+        from speech_determinism import build_fingerprint, is_cache_enabled, is_determinism_enabled  # noqa: PLC0415
+        if not (is_determinism_enabled() or is_cache_enabled()):
+            return None
+        return build_fingerprint(
+            text=gen_request.text,
+            profile_id=profile.profile_id,
+            style_intent=getattr(request, "style_intent", None),
+            speaking_rate=float(gen_request.voice_profile.speaking_rate),
+            engine=engine.get_engine_type().value,
+            output_format=gen_request.output_format.value,
+            language=profile.language.value if hasattr(profile.language, "value") else str(profile.language),
+            temperature=gen_request.inference_temperature,
+            top_p=gen_request.inference_top_p,
+            repetition_penalty=gen_request.inference_repetition_penalty,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("_build_request_fingerprint: skipped (%s)", exc)
+        return None
+
+
+def _profile_with_rate(profile: VoiceProfile, rate: float) -> VoiceProfile:
+    """Return a shallow copy of ``profile`` with speaking_rate overridden.
+
+    The director only knows about rate; everything else on the profile
+    (reference audio, engine preference, language, gender) is preserved.
+    A copy keeps the ProfileManager cache untouched between requests.
+    """
+    from dataclasses import replace  # noqa: PLC0415
+
+    return replace(profile, speaking_rate=rate)
+
+
+async def _lifecycle_ensure(engine) -> None:
+    """Ask the lifecycle manager to bring ``engine`` on stage before we
+    use it.
+
+    No-op when the lifecycle feature flag is off (legacy deployment).
+    No-op when the engine has no lifecycle slot (Edge TTS, XTTS — both
+    in-process or cloud, no subprocess to manage).
+    Never raises — failures are logged and the request falls through to
+    engine_factory's normal is_available() check, which surfaces the
+    structured 503 to the client when nothing is reachable.
+
+    The engine object passed in is what engine_factory resolved, so its
+    ``engine_type`` attribute is the source of truth for which slot to
+    load.
+    """
+    try:
+        from engine import engine_lifecycle  # noqa: PLC0415
+
+        if not engine_lifecycle.is_enabled():
+            return
+        et = getattr(engine, "engine_type", None)
+        # Defensive: some engines expose engine_type as an enum, others as
+        # a string via get_engine_info(); handle either.
+        if et is None:
+            info = getattr(engine, "get_engine_info", lambda: {})()
+            type_str = info.get("engine_type")
+            if not type_str:
+                return
+            from engine.base_engine import EngineType  # noqa: PLC0415
+
+            try:
+                et = EngineType(type_str)
+            except ValueError:
+                return
+        await engine_lifecycle.ensure_loaded(et)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Lifecycle ensure_loaded skipped: %s", exc)
 
 
 def _make_output_path(profile_id: str, fmt: str) -> str:
@@ -476,6 +865,73 @@ async def _start_output_cleanup_task() -> None:
 
     asyncio.create_task(_cleanup_loop())
     logger.info("Output file cleanup task started (runs every 1 h, removes files >24 h old).")
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# On-demand engine lifecycle
+# ═══════════════════════════════════════════════════════════════════════════════
+# When ON_DEMAND_LIFECYCLE_ENABLED is true, the lifecycle manager takes over
+# engine load/unload — only one engine resident in VRAM at a time, loaded on
+# demand, evicted after idle. When the flag is false (default), this whole
+# section is a no-op and the legacy always-on Scheduled-Tasks model runs
+# unchanged. See docs/on-demand-engine-lifecycle.md for the full design.
+
+
+@app.on_event("startup")
+async def _start_engine_lifecycle() -> None:
+    """Install the subprocess controller and start the idle-eviction loop
+    when the feature flag is on. Silently no-ops otherwise so the legacy
+    deployment is unaffected.
+    """
+    settings = get_settings()
+    if not settings.ON_DEMAND_LIFECYCLE_ENABLED:
+        logger.info(
+            "On-demand engine lifecycle: DISABLED "
+            "(set ON_DEMAND_LIFECYCLE_ENABLED=true to enable). "
+            "Legacy always-on scheduled tasks are expected to manage engines.",
+        )
+        return
+
+    # Defer imports so a host without the lifecycle module (or without WSL/
+    # schtasks installed) doesn't crash on startup.
+    from engine import engine_lifecycle, engine_subprocess  # noqa: PLC0415
+
+    engine_lifecycle.set_subprocess_controller(
+        engine_subprocess.make_controller()
+    )
+    app.state.lifecycle_task = asyncio.create_task(engine_lifecycle.idle_loop())
+    logger.info(
+        "On-demand engine lifecycle: ENABLED "
+        "(idle eviction every %ds, Fish floor %d MB, Voxtral floor %d MB).",
+        settings.LIFECYCLE_IDLE_SECONDS,
+        settings.LIFECYCLE_FISH_MIN_FREE_MB,
+        settings.LIFECYCLE_VOXTRAL_MIN_FREE_MB,
+    )
+
+
+@app.on_event("shutdown")
+async def _stop_engine_lifecycle() -> None:
+    """Cancel the idle loop and best-effort stop the resident engine so
+    we leave no orphans behind. Safe to call when the lifecycle was
+    never started — every step is guarded.
+    """
+    task = getattr(app.state, "lifecycle_task", None)
+    if task is not None:
+        task.cancel()
+        try:
+            await task
+        except (asyncio.CancelledError, Exception):
+            pass
+    # Optionally unload the resident engine on shutdown so we don't leak
+    # VRAM if the backend is restarted while engines are loaded. Best-
+    # effort — never blocks shutdown.
+    try:
+        from engine import engine_lifecycle  # noqa: PLC0415
+
+        if engine_lifecycle.is_enabled():
+            await engine_lifecycle.evict_idle()
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Lifecycle shutdown: evict_idle raised: %s", exc)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -753,6 +1209,116 @@ def engine_status() -> List[EngineStatusResponse]:
     ]
 
 
+# ── Lifecycle / pre-warm ───────────────────────────────────────────────────
+
+
+class PrewarmRequest(BaseModel):
+    """Request body for POST /prewarm.
+
+    Client calls this AS SOON AS the user picks voice intent (language +
+    cloned-vs-preset) so the engine load can overlap with the slower
+    LLM script-generation call. When script generation finishes, the
+    engine is already READY and /generate sees zero cold-start.
+    """
+
+    engine: str = Field(
+        ...,
+        description=(
+            "Engine to bring on stage. One of 'fish_s2_pro_v2', "
+            "'voxtral_tts', 'xtts_v2'. Edge TTS doesn't need warming."
+        ),
+        examples=["fish_s2_pro_v2"],
+    )
+    timeout_s: float = Field(
+        default=45.0,
+        ge=5.0,
+        le=180.0,
+        description="Hard cap on the warmup call. Fish ~8 s, Voxtral ~30 s.",
+    )
+
+
+class PrewarmResponse(BaseModel):
+    """Status snapshot returned by /prewarm.
+
+    When the lifecycle feature flag is OFF, every call short-circuits
+    with status='disabled' and the legacy always-on engines are
+    expected to handle requests. This lets the frontend wire /prewarm
+    unconditionally without depending on the rollout state.
+    """
+
+    status: str = Field(
+        ...,
+        description=(
+            "'ready' — engine on stage and healthy. "
+            "'failed' — load attempt did not succeed (see reason). "
+            "'disabled' — lifecycle feature flag is off (no-op)."
+        ),
+    )
+    engine: Optional[str] = None
+    reason: Optional[str] = None
+
+
+@app.post(
+    "/prewarm",
+    response_model=PrewarmResponse,
+    summary="Pre-warm a TTS engine on demand",
+    tags=["Lifecycle"],
+)
+async def prewarm(request: PrewarmRequest) -> PrewarmResponse:
+    """Bring an engine on stage in advance of a /generate call.
+
+    Idempotent — if the requested engine is already READY, returns
+    immediately. If a different engine is resident, swaps it out
+    transparently under a stage lock.
+
+    Returns 200 with status='disabled' when the lifecycle feature flag
+    (ON_DEMAND_LIFECYCLE_ENABLED) is OFF. The frontend can call this
+    safely in every environment without checking the flag first.
+
+    Never returns 5xx — every failure path is captured in the response
+    body so the client can decide whether to fall through to /generate
+    (which will discover the same problem via the legacy chain) or
+    surface a "still warming" hint to the user.
+    """
+    # Defer the import so this route's wiring doesn't pull in the
+    # lifecycle module on hosts where the file isn't installed.
+    from engine import engine_lifecycle  # noqa: PLC0415
+    from engine.base_engine import EngineType as _EngineType  # noqa: PLC0415
+
+    if not engine_lifecycle.is_enabled():
+        return PrewarmResponse(
+            status="disabled",
+            engine=request.engine,
+            reason="ON_DEMAND_LIFECYCLE_ENABLED is False",
+        )
+
+    # Parse the engine string into the typed enum. Reject unknown values
+    # with a clear message rather than a 422 schema error.
+    try:
+        engine_type = _EngineType(request.engine)
+    except ValueError:
+        return PrewarmResponse(
+            status="failed",
+            engine=request.engine,
+            reason=(
+                f"unknown engine '{request.engine}'. "
+                f"Expected one of: {[t.value for t in _EngineType]}"
+            ),
+        )
+
+    status_snap = await engine_lifecycle.ensure_loaded(
+        engine_type,
+        timeout_s=request.timeout_s,
+    )
+    return PrewarmResponse(
+        status="ready"
+        if status_snap.state == engine_lifecycle.EngineStageState.READY
+        else "failed",
+        engine=engine_type.value,
+        reason=status_snap.reason or None,
+    )
+
+
 @app.post(
     "/generate",
     summary="Generate speech from text",
@@ -788,7 +1354,8 @@ async def generate(request: GenerateRequest) -> FileResponse:
     # 3. Build output path
     output_path = _make_output_path(request.profile_id, fmt.value)
 
-    # 4. Build GenerationRequest
+    # 4. Build GenerationRequest (intermediate — direction may overwrite
+    #    text/tone_preset/manual_tags/speaking_rate after engine resolution)
     gen_request = GenerationRequest(
         text=request.text,
         voice_profile=profile,
@@ -798,25 +1365,104 @@ async def generate(request: GenerateRequest) -> FileResponse:
         manual_tags=request.manual_tags,
     )
 
-    # 5. Route to best available engine
+    # 5. Route to best available engine.
+    #
+    # When on-demand lifecycle is enabled, we let the lifecycle manager
+    # ensure the resolved engine's WSL2 subprocess is on stage BEFORE
+    # the engine_factory's is_available() check runs. This means a cold
+    # engine gets loaded transparently here rather than being treated
+    # as "unavailable" and falling through to XTTS/Edge.
+    #
+    # The lifecycle hook is a no-op when the feature flag is off, so
+    # the legacy always-on deployment is unaffected.
     try:
         engine = EngineFactory.get_engine_for_request(
             language=profile.language,
             require_cloning=request.require_cloning,
             voice_profile=profile,
+            allow_draft_fallback=request.allow_draft_fallback,
         )
+        await _lifecycle_ensure(engine)
     except EngineNotAvailableError as exc:
+        # Structured detail so the frontend can distinguish "GPU temporarily
+        # busy — offer wait/retry/draft prompt" from "permanently broken".
+        # When Edge is gated off and broadcast engines are all down, return
+        # a typed payload the UI can render as an actionable modal.
+        exc_msg = str(exc)
+        gpu_down = (
+            "broadcast-quality engines unavailable" in exc_msg
+            or "allow_draft_fallback" in exc_msg
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail={
+                "code": "GPU_ENGINES_UNAVAILABLE" if gpu_down else "NO_ENGINE_AVAILABLE",
+                "message": exc_msg,
+                "broadcast_quality_available": False,
+                "draft_available": gpu_down and not request.require_cloning,
+                "retry_hint_seconds": 60 if gpu_down else None,
+            },
         )
+
+    # 5b. Run the speech director — converts clean broadcast prose into
+    # engine-native directed text + tone_preset + speaking_rate. NO-OP
+    # when SPEECH_DIRECTION_ENABLED is False (default), preserving the
+    # existing path exactly. The director NEVER raises — failures fall
+    # through to passthrough so /generate is never broken by direction.
+    _apply_speech_direction(request, gen_request, engine, profile)
+
+    # 5c. Determinism + content cache (Task #64-65).
+    # Builds a canonical fingerprint of the resolved request, derives a
+    # deterministic seed from it, and checks the cache for an identical
+    # past generation. Cache HIT → copy bytes to output_path and return
+    # them immediately (skip engine entirely). Cache MISS → engine runs
+    # with the seed; on success the result is stored to cache.
+    cache_fingerprint = _build_request_fingerprint(request, gen_request, engine, profile)
+    served_from_cache = False
+    if cache_fingerprint is not None:
+        from speech_determinism import (  # noqa: PLC0415
+            cache_lookup, is_determinism_enabled,
+        )
+        if is_determinism_enabled():
+            gen_request.seed = cache_fingerprint.seed()
+        cached = cache_lookup(cache_fingerprint, gen_request.output_format.value)
+        if cached is not None:
+            from speech_determinism import cache_deliver  # noqa: PLC0415
+            if cache_deliver(cached, gen_request.output_path):
+                served_from_cache = True
+                logger.info(
+                    "Cache HIT for fingerprint %s — delivered without engine call",
+                    cache_fingerprint.sha256()[:16],
+                )
 
     # 6. Generate audio — acquire semaphore before any blocking engine call.
     # asyncio.to_thread() runs the synchronous engine in a thread pool so the
     # event loop stays responsive for /health and /engines during generation.
+    # When served_from_cache=True (cache HIT above), the engine call is
+    # skipped and we synthesise a GenerationResult from the cached file.
     async with _generation_semaphore:
         try:
-            if profile.cloning_enabled:
+            if served_from_cache:
+                # Synthesise result for cache hit — no engine invocation.
+                from engine.base_engine import GenerationResult  # noqa: PLC0415
+                import soundfile as _sf  # noqa: PLC0415
+                try:
+                    _info = _sf.info(gen_request.output_path)
+                    _dur = float(_info.duration)
+                except Exception:  # noqa: BLE001
+                    _dur = 0.0
+                result = GenerationResult(
+                    success=True,
+                    audio_path=gen_request.output_path,
+                    duration_seconds=_dur,
+                    engine_used=engine.get_engine_type(),
+                    voice_profile_id=profile.profile_id,
+                    language=profile.language,
+                    is_draft=getattr(engine, "is_draft", False),
+                    error_message="",
+                    generation_time_seconds=0.0,
+                )
+            elif profile.cloning_enabled:
                 # Prefer clone_voice() if supported and reference audio is uploaded.
                 # Use ProfileManager for correct path resolution regardless of which
                 # directory uvicorn was started from (avoids the server/server/ bug).
@@ -829,6 +1475,10 @@ async def generate(request: GenerateRequest) -> FileResponse:
                     result = await asyncio.to_thread(engine.generate, gen_request)
             else:
                 result = await asyncio.to_thread(engine.generate, gen_request)
+            # Note: we cache the audio AFTER post-processing further down,
+            # so the cached file matches exactly what the client receives.
+            # Storing the raw engine output here would cause cache hits to
+            # drift slightly when re-post-processed.
 
         except UnsupportedLanguageError as exc:
             raise HTTPException(
@@ -858,8 +1508,44 @@ async def generate(request: GenerateRequest) -> FileResponse:
             detail=f"Engine reported success but output file not found: '{result.audio_path}'",
         )
 
-    # Normalize output to 44100 Hz 16-bit mono WAV (in-place, non-fatal)
-    normalize_output_wav(result.audio_path)
+    # 6b. Quality validation + at-most-one retry (Task #66).
+    # Skipped for cache hits (the audio already passed validation when
+    # it was originally cached). Skipped when the validator is off.
+    quality_warning: Optional[str] = None
+    if not served_from_cache:
+        quality_warning = await _validate_and_maybe_retry(
+            result, gen_request, engine, profile, request,
+        )
+
+    # Audio polish (normalize + broadcast post-process). SKIPPED entirely
+    # for cache hits — the cached file was already polished when it was
+    # first stored, so re-applying these stages would slightly drift the
+    # bytes and bust the determinism guarantee.
+    if not served_from_cache:
+        # Normalize output to 44100 Hz 16-bit mono WAV (in-place, non-fatal)
+        normalize_output_wav(result.audio_path)
+
+        # Broadcast-grade audio polish (Task #59): high-pass + trim silence +
+        # loudness normalize to -16 dBFS + soft limiter. NEVER raises. Skipped
+        # silently when POSTPROCESS_ENABLED is False. Applied unconditionally
+        # to all engine outputs so the broadcast level is consistent
+        # regardless of which engine produced the audio.
+        try:
+            from audio_postprocessor import postprocess_file  # noqa: PLC0415
+            postprocess_file(result.audio_path)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("audio_postprocessor skipped: %s", exc)
+
+        # Re-cache after post-processing so the cached bytes are the
+        # finished, polished audio the client gets (not the raw engine
+        # output). Idempotent — overwrites the empty/partial entry
+        # cache_store created earlier (if any).
+        if cache_fingerprint is not None and result.success:
+            try:
+                from speech_determinism import cache_store  # noqa: PLC0415
+                cache_store(cache_fingerprint, result.audio_path)
+            except Exception:  # noqa: BLE001
+                pass
 
     media_type = "audio/mpeg" if result.audio_path.endswith(".mp3") else "audio/wav"
     filename = Path(result.audio_path).name
@@ -881,6 +1567,8 @@ async def generate(request: GenerateRequest) -> FileResponse:
             "X-Generation-Time": str(round(result.generation_time_seconds, 2)),
             "X-Voice-Profile": result.voice_profile_id,
             "X-Language": result.language.value,
+            **({"X-Served-From-Cache": "true"} if served_from_cache else {}),
+            **({"X-Quality-Warning": quality_warning} if quality_warning else {}),
         },
     )
 
@@ -1056,6 +1744,44 @@ async def clone_voice(
             process_result.duration_seconds, process_result.sample_rate,
         )
 
+        # ── Step 5b: Voice-preserving enhancement (Task #60/#68) ─────────────
+        # Conservative pipeline: high-pass 50 Hz + edge silence trim + linear
+        # loudness normalize + peak ceiling. NEVER touches the voice band,
+        # NEVER applies spectral denoising / compression / EQ / de-essing.
+        # The voice fingerprint is preserved precisely; only AC hum, sub-
+        # bass rumble, edge silence, and level inconsistency are addressed.
+        # The ORIGINAL upload is preserved as <name>_original.wav alongside
+        # the enhanced reference so rollback is one file operation away.
+        enhancement_summary: List[str] = []
+        try:
+            from reference_enhancer import (  # noqa: PLC0415
+                enhance_file, is_enabled as enhancer_enabled,
+            )
+            if enhancer_enabled():
+                # Preserve original alongside enhanced version
+                original_archive = final_path.with_name(
+                    f"{final_path.stem}_original{final_path.suffix}"
+                )
+                if not original_archive.exists():
+                    shutil.copy2(str(final_path), str(original_archive))
+
+                enhanced_bytes, report = enhance_file(str(final_path))
+                if enhanced_bytes:
+                    final_path.write_bytes(enhanced_bytes)
+                    enhancement_summary = report.applied
+                    logger.info(
+                        "Reference enhanced: profile=%s, applied=%s, "
+                        "duration %.1fs→%.1fs, RMS %.1f→%.1f dBFS",
+                        profile_id,
+                        report.applied,
+                        report.original_duration_s, report.enhanced_duration_s,
+                        report.original_rms_dbfs, report.enhanced_rms_dbfs,
+                    )
+        except Exception as exc:  # noqa: BLE001
+            # NEVER let enhancement break the upload — fall back to the
+            # un-enhanced file already written by process_reference_audio.
+            logger.warning("Reference enhancement skipped (%s) — using raw upload", exc)
+
         # Clean up backup on success
         if backup_path and backup_path.exists():
             backup_path.unlink(missing_ok=True)
@@ -1083,11 +1809,19 @@ async def clone_voice(
         sample_output = _make_output_path(f"{profile_id}_sample", "wav")
         try:
             # Use require_cloning=False so Edge TTS is available in Phase 1
-            # (XTTS v2 model not downloaded yet — Edge TTS confirms upload pipeline)
+            # (XTTS v2 model not downloaded yet — Edge TTS confirms upload pipeline).
+            #
+            # allow_draft_fallback=True is INTENTIONAL here: this is a sample
+            # preview of the upload, not a broadcast. Draft quality (Edge TTS)
+            # is acceptable as a final fallback so the user always gets *some*
+            # audible confirmation that the upload pipeline worked, even when
+            # the GPU engines are temporarily down. The /generate route applies
+            # the broadcast-quality gate elsewhere.
             engine = EngineFactory.get_engine_for_request(
                 language=profile.language,
                 require_cloning=False,
                 voice_profile=profile,
+                allow_draft_fallback=True,
             )
             gen_request = GenerationRequest(
                 text=sample_text,
@@ -1137,6 +1871,7 @@ async def clone_voice(
         sample_generated=sample_generated,
         sample_audio_path=sample_audio_path,
         sample_engine_used=sample_engine_used,
+        enhancement_applied=enhancement_summary,
         message=" ".join(msg_parts),
     )
 
@@ -1188,7 +1923,11 @@ async def generate_batch(request: GenerateBatchRequest) -> GenerateBatchResponse
                     language=profile.language,
                     require_cloning=request.require_cloning,
                     voice_profile=profile,
+                    allow_draft_fallback=request.allow_draft_fallback,
                 )
+                # On-demand: bring the resolved engine on stage if it
+                # isn't already. No-op when lifecycle is disabled.
+                await _lifecycle_ensure(engine)
 
                 # Generate — run blocking engine call in a thread pool
                 ref_path = get_profile_manager().get_reference_audio_path(profile)

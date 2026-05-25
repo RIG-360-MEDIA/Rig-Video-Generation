@@ -35,6 +35,20 @@ export type AnchorFormat = (typeof ANCHOR_FORMATS)[number];
 /** Script output language. */
 export type ScriptLanguage = "english" | "hindi" | "hinglish";
 
+/**
+ * Speaker (anchor) gender for the broadcast script.
+ *
+ * This is grammatically critical for Hindi and Hinglish output: verb
+ * conjugations and self-referential adjective endings differ by speaker
+ * gender (e.g. "मैं करता हूँ" / "करता hoon" for male vs "मैं करती हूँ"
+ * / "karti hoon" for female). The LLM must know upfront which form to
+ * use so the generated script matches the anchor who will voice it.
+ *
+ * English is largely gender-neutral in self-reference but the field still
+ * threads through so the voice picker can default to the right preset.
+ */
+export type SpeakerGender = "female" | "male";
+
 /** Target duration in seconds as a string key — matches SCRIPT_DURATIONS values. */
 export type ScriptDuration = (typeof SCRIPT_DURATIONS)[number]["value"];
 
@@ -105,6 +119,15 @@ export interface ScriptPreferences {
   anchorFormat: AnchorFormat;
   category: NewsCategory;
   audienceScope?: AudienceScope;
+  /**
+   * Anchor gender — drives Hindi/Hinglish grammatical conjugation in the
+   * generated script. Optional for backward compatibility; when omitted
+   * the LLM is instructed to default to gender-neutral phrasing where
+   * possible (English handles this cleanly; Hindi/Hinglish will pick
+   * the male form as the linguistic default, which is the convention
+   * in unspecified-speaker print journalism).
+   */
+  speakerGender?: SpeakerGender;
 }
 
 /** The complete payload the client sends to start a script generation job. */
