@@ -300,21 +300,24 @@ class Settings:
     # deployment can rename or replace any single task without editing
     # the controller. None of these names appear literally in code paths
     # — they all flow through these settings.
+    # Defaults updated 2026-05-25 to match TRIJYA-7's renamed scheduled
+    # tasks (VoiceForge* → NewsSrshti*, see docs/CLAUDE.md SESSION LOG).
+    # Each can still be overridden by an env var of the same name.
     TASK_NAME_BACKEND: str = field(
-        default_factory=lambda: _str("TASK_NAME_BACKEND", "VoiceForgeBackend")
+        default_factory=lambda: _str("TASK_NAME_BACKEND", "NewsSrshtiBackend")
     )
     TASK_NAME_VOXTRAL: str = field(
-        default_factory=lambda: _str("TASK_NAME_VOXTRAL", "VoiceForgeVoxtral")
+        default_factory=lambda: _str("TASK_NAME_VOXTRAL", "NewsSrshtiVoxtral")
     )
     TASK_NAME_FISH_V1: str = field(
         # Fish 1.5, retired. Keep the env var present so deployments can
         # disable / rename it without code changes.
-        default_factory=lambda: _str("TASK_NAME_FISH_V1", "VoiceForgeFish")
+        default_factory=lambda: _str("TASK_NAME_FISH_V1", "NewsSrshtiFish")
     )
     TASK_NAME_FISH_V2: str = field(
         # Optional — most deployments start Fish v2 via the start script
         # rather than a scheduled task. Set this only if a task exists.
-        default_factory=lambda: _str("TASK_NAME_FISH_V2", "VoiceForgeFishV2")
+        default_factory=lambda: _str("TASK_NAME_FISH_V2", "NewsSrshtiFishV2")
     )
 
     # ── Phase Control ─────────────────────────────────────────────────────────
