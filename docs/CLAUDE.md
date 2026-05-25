@@ -1196,6 +1196,103 @@ could be anyone's. Verify with `Get-CimInstance Win32_Process -Filter
                  Only matters once the on-demand lifecycle (Task #29) drives engines. Either bump
                  the defaults to "NewsSrshtiBackend"/etc. OR add explicit TASK_NAME_* lines to
                  TRIJYA-7's `.env`.
+                 [RESOLVED 2026-05-25 by Phase 1 of the codebase rebrand — see below.]
+[2026-05-25] CODEBASE REBRAND — VoiceForge → News Srshti (Phases 1–7, multi-commit):
+             Followed the TRIJYA-7 infra rename above with a full codebase rebrand on the
+             laptop side. Done as 7 verified phases with explicit rollback materials at
+             every step. The principle throughout: News Srshti must stay 100% functional;
+             every phase is `git revert`-able in isolation.
+             PHASE 0 — Baseline:
+               Committed 30 hrs of uncommitted feature work (Task #29–#73: on-demand
+               lifecycle, speech direction, audio post-processing, reference enhancer,
+               quality validator, determinism, output cache, test suite, preflight) as a
+               single "pre-rebrand baseline" commit (06335df). Created a git bundle backup
+               at `C:\Users\ASUS\OneDrive\Desktop\_rebrand_backup_20260525\` (666 KB,
+               captures all branches + refs). Saved baseline SHA marker. Confirmed `tsc
+               --noEmit` clean — so any later TS error is provably from rebrand changes.
+             PHASE 1 — TASK_NAME defaults (a0d75fc):
+               Resolved the latent on-demand-lifecycle bug flagged above. backend/config.py
+               TASK_NAME_BACKEND/VOXTRAL/FISH_V1/FISH_V2 defaults now point at NewsSrshti*
+               task names. SCP'd to TRIJYA-7, restarted, verified via live Python import
+               that all 4 settings now read as NewsSrshti*.
+             PHASE 2 — Env-var backward compat (8783852):
+               Added _env_with_fallback() helper in backend/config.py. Both NEWSRSHTI_PHASE
+               (new) and VOICEFORGE_PHASE (legacy with DeprecationWarning) work; new wins.
+               Same pattern for NEXT_PUBLIC_VOICEFORGE_URL → NEXT_PUBLIC_NEWSRSHTI_URL in
+               frontend/src/services/news-srshti-client.ts. 7-scenario unit test of the
+               helper passes (neither/new/old/both/dedupe/get_phase legacy/new-precedence).
+               TRIJYA-7's deployed .env was NOT touched — its existing VOICEFORGE_PHASE=2
+               flows through the new code's legacy fallback and yields phase=2. Hard cut
+               to NEWSRSHTI_PHASE deferred to Phase 8.
+             PHASE 2.5 — Stale REFERENCE_AUDIO_DIR (production-only side fix, no laptop commit):
+               TRIJYA-7's .env had REFERENCE_AUDIO_DIR=/mnt/c/VoiceForge/server/reference_audio
+               (folder no longer exists after yesterday's infra rename). Engine code's
+               Path(__file__) fallback was handling it. Corrected via in-place SCP'd update
+               to /mnt/c/NewsSrshti/server/reference_audio. VOICEFORGE_PHASE=2 in the same
+               .env intentionally preserved (Phase 8 territory).
+             PHASE 3 — TypeScript filename renames (429a7ee):
+               git mv: frontend/src/types/voiceforge.ts -> news-srshti.ts
+               git mv: frontend/src/services/voiceforge-client.ts -> news-srshti-client.ts
+               Bulk import-path rewrite via Python: 24 replacements across 17 files. Final
+               grep: 0 stragglers; tsc clean.
+             PHASE 4 — Exported identifier renames (12e992b):
+               class VoiceForgeError -> NewsSrshtiError (+ runtime this.name string)
+               interface VoiceForgeEngine -> NewsSrshtiEngine
+               interface VoiceForgeHealth -> NewsSrshtiHealth
+               const VOICEFORGE_BASE -> NEWS_SRSHTI_BASE
+               29 references across 6 files. tsc clean. `npm run build` succeeded — proves
+               the runtime class rename works (tsc alone wouldn't catch some build issues).
+             PHASE 5 — User-visible branding (cef5db7):
+               backend/main.py FastAPI title "VoiceForge" -> "News Srshti" (visible in
+               /docs Swagger UI and /openapi.json). .env.example NEXT_PUBLIC_APP_NAME
+               -> "News Srshti". README.md title + intro + operational task names (the
+               Start-ScheduledTask commands were actively broken pre-fix). Error message
+               templates in news-srshti-client.ts. Download filename prefix in
+               audio-result.tsx (voiceforge-*.wav -> news-srshti-*.wav). HISTORY_KEY
+               localStorage value INTENTIONALLY preserved as "voiceforge_history" to
+               avoid orphaning existing users' saved generation history; documented with
+               inline comments. Deployed main.py to TRIJYA-7, restarted, verified
+               /openapi.json info.title = "News Srshti" live.
+             PHASE 6 — Cosmetic comments/docstrings sweep (3bec9b6):
+               Bulk Python script renamed VoiceForge -> News Srshti across 31 non-historical
+               files (127 replacements). Two fixup passes corrected regex over-matches
+               (paths and transition narratives). Pure cosmetic; deployed the 12 changed
+               backend files to TRIJYA-7 for consistency (no restart needed). CLAUDE.md
+               and dated artifacts intentionally skipped to preserve history.
+             PHASE 7 — Laptop folder rename (this entry, commit 44c085a for pre-rename
+                       text updates; the rename itself is a filesystem operation):
+               PowerShell> Rename-Item C:\Users\ASUS\OneDrive\Desktop\VoiceForgeStudio
+                                       C:\Users\ASUS\OneDrive\Desktop\NewsSrshti
+               Atomic on NTFS, completed in milliseconds. Pre-rename checks: source
+               exists, destination doesn't, no node processes had ExecutablePath inside
+               the folder. Post-rename verification:
+                 git log -3 from new path: 3 commits visible ✅
+                 git status: working tree clean ✅
+                 old path C:\...\VoiceForgeStudio gone ✅
+                 new path C:\...\NewsSrshti exists with backend/docs/frontend/scripts/... ✅
+                 npx tsc --noEmit from new path: 0 errors ✅
+                 npm run build from new path: 19 routes compile clean ✅
+                 TRIJYA-7 /health: 200 OK, phase=2, uptime continuous (unaffected) ✅
+             DEPLOYED BACKEND on TRIJYA-7 after each phase: Phase 1 (config.py only),
+               Phase 2 (config.py only), Phase 5 (main.py), Phase 6 (12 backend files
+               for cosmetic consistency). Every deploy paired with a pre-deploy snapshot
+               saved to _rebrand_backup_20260525/.
+             STILL TO DO (Phase 8 + 9):
+               • Phase 8: hard-cut the env var rename in TRIJYA-7's .env
+                 (VOICEFORGE_PHASE=2 → NEWSRSHTI_PHASE=2) and remove the
+                 _env_with_fallback() helper from config.py.
+               • Phase 9: comprehensive end-to-end smoke test (generate a real
+                 broadcast from the rebranded laptop frontend → TRIJYA-7 backend
+                 → returned WAV).
+             ROLLBACK MATERIALS at C:\Users\ASUS\OneDrive\Desktop\_rebrand_backup_20260525\:
+               BASELINE_SHA.txt (06335df), voiceforgestudio_baseline_*.bundle (entire
+               git history), config.py.trijya7_pre_phase1.bak, config.py.trijya7_pre_phase2.bak,
+               dotenv.trijya7_pre_phase2.bak, dotenv.trijya7_post_phase2_5.bak,
+               main.py.trijya7_pre_phase5.bak, phase6_remote_snapshot/{,engine/} with
+               all 12 changed backend files. To revert any phase: `git revert <hash>` +
+               SCP corresponding *.bak back to TRIJYA-7 + schtasks /End+/Run.
+             LAPTOP folder rename rollback: PowerShell `Rename-Item C:\...\NewsSrshti
+               C:\...\VoiceForgeStudio` — single atomic operation, ~milliseconds.
 ```
 
 ---
