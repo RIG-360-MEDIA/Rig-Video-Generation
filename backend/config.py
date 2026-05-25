@@ -17,6 +17,7 @@ No .env file needed for Phase 1 development — defaults are Phase 1 safe.
 from __future__ import annotations
 
 import os
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List
@@ -55,6 +56,57 @@ def _list(key: str, default: list) -> list:
     val = os.environ.get(key)
     if val:
         return [v.strip() for v in val.split(",") if v.strip()]
+    return default
+
+
+# Set of (old_name, new_name) pairs already warned about, so a hot-reload
+# call site like get_phase() doesn't spam the log on every request.
+_deprecated_env_names_logged: set = set()
+
+
+def _env_with_fallback(new_name: str, old_name: str, default: str) -> str:
+    """Read an env var during a rename transition.
+
+    Prefers ``new_name``. Falls back to ``old_name`` if ``new_name`` is unset,
+    emitting a one-time DeprecationWarning telling the operator to rename it.
+    Returns ``default`` if neither is set.
+
+    Used during the 2026-05-25 VoiceForge → News Srshti env-var rebrand.
+    This helper (and the old-name fallback) is removed in Phase 8 of the
+    rebrand, after TRIJYA-7's deployed .env is fully migrated. Until then,
+    both names work and the operator gets a clear signal that the old name
+    is on its way out.
+
+    See ``docs/CLAUDE.md`` SESSION LOG, Phase 2 entry, for the full
+    migration plan.
+    """
+    new_val = os.environ.get(new_name)
+    old_val = os.environ.get(old_name)
+
+    if new_val is not None:
+        if old_val is not None and old_name not in _deprecated_env_names_logged:
+            _deprecated_env_names_logged.add(old_name)
+            warnings.warn(
+                f"Both {new_name} and {old_name} are set; preferring "
+                f"{new_name}. Remove {old_name} from your .env to silence "
+                "this warning.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+        return new_val
+
+    if old_val is not None:
+        if old_name not in _deprecated_env_names_logged:
+            _deprecated_env_names_logged.add(old_name)
+            warnings.warn(
+                f"{old_name} is deprecated; rename to {new_name} in your "
+                ".env. Backward compatibility will be removed in a later "
+                "rebrand phase.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+        return old_val
+
     return default
 
 
@@ -323,10 +375,17 @@ class Settings:
     # ── Phase Control ─────────────────────────────────────────────────────────
     # "1" = Phase 1 only (XTTS v2 + Edge TTS, runs on Windows natively)
     # "2" = Phase 2 (Voxtral + Fish S2 Pro via WSL2 on TRIJYA-7)
-    # get_phase() reads VOICEFORGE_PHASE directly from os.environ so it
-    # reflects changes immediately without needing to reload the singleton.
+    # get_phase() reads the env var directly from os.environ so it reflects
+    # changes immediately without needing to reload the singleton.
+    #
+    # Env var name during the 2026-05-25 rename transition: prefers
+    # NEWSRSHTI_PHASE, falls back to the legacy VOICEFORGE_PHASE with a
+    # DeprecationWarning. The Python attribute name stays VOICEFORGE_PHASE
+    # for now and is renamed to NEWSRSHTI_PHASE in Phase 4 of the rebrand.
     VOICEFORGE_PHASE: str = field(
-        default_factory=lambda: _str("VOICEFORGE_PHASE", "1")
+        default_factory=lambda: _env_with_fallback(
+            "NEWSRSHTI_PHASE", "VOICEFORGE_PHASE", "1"
+        )
     )
 
     # ── Server Paths ──────────────────────────────────────────────────────────
@@ -443,10 +502,16 @@ def clear_settings_cache() -> None:
 def get_phase() -> int:
     """Return the current active phase as an integer (1 or 2).
 
-    IMPORTANT: Reads VOICEFORGE_PHASE directly from os.environ on every call
-    (does NOT use the Settings singleton). This ensures that setting
-    os.environ['VOICEFORGE_PHASE'] = '1' in tests is reflected immediately
-    without needing to call clear_settings_cache().
+    IMPORTANT: Reads the phase env var directly from os.environ on every
+    call (does NOT use the Settings singleton). This ensures that setting
+    os.environ['NEWSRSHTI_PHASE'] = '1' (or the legacy VOICEFORGE_PHASE) in
+    tests is reflected immediately without needing to call
+    clear_settings_cache().
+
+    Env var precedence (2026-05-25 rename transition):
+      NEWSRSHTI_PHASE (new, preferred) → VOICEFORGE_PHASE (legacy, deprecated)
+      → default of "1". A one-time DeprecationWarning fires if the legacy
+      name is used. See _env_with_fallback() above for the full helper.
 
     Returns:
         1 for Phase 1 (XTTS v2 + Edge TTS, Windows native)
@@ -454,7 +519,7 @@ def get_phase() -> int:
         1 as safe default for any invalid/missing value
     """
     try:
-        return int(os.environ.get("VOICEFORGE_PHASE", "1"))
+        return int(_env_with_fallback("NEWSRSHTI_PHASE", "VOICEFORGE_PHASE", "1"))
     except (ValueError, TypeError):
         return 1
 

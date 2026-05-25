@@ -1,8 +1,12 @@
 /**
  * voiceforge-client.ts
  * ────────────────────
- * Typed browser client for the VoiceForge FastAPI backend.
- * Backend URL comes from `NEXT_PUBLIC_VOICEFORGE_URL` (.env.local).
+ * Typed browser client for the News Srshti FastAPI backend.
+ *
+ * Backend URL comes from `NEXT_PUBLIC_NEWSRSHTI_URL` (new, preferred) with
+ * fallback to the legacy `NEXT_PUBLIC_VOICEFORGE_URL` (2026-05-25 rename
+ * transition; legacy name is removed in a later rebrand phase). Set
+ * either one in `.env.local` — new wins if both are present.
  */
 
 import type {
@@ -16,8 +20,12 @@ import type {
   VoiceProfile,
 } from "@/types/voiceforge";
 
+// Read NEXT_PUBLIC_NEWSRSHTI_URL first (post-rename name), fall back to
+// NEXT_PUBLIC_VOICEFORGE_URL (legacy). Trailing slash stripped so callers
+// can safely concat "/health" etc. without a double slash.
 const BASE =
-  process.env.NEXT_PUBLIC_VOICEFORGE_URL?.replace(/\/$/, "") ??
+  (process.env.NEXT_PUBLIC_NEWSRSHTI_URL ??
+    process.env.NEXT_PUBLIC_VOICEFORGE_URL)?.replace(/\/$/, "") ??
   "http://localhost:8000";
 
 export class VoiceForgeError extends Error {
