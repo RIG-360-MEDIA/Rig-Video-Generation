@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { Mic2 } from "lucide-react";
-import type { VoiceProfile } from "@/types/voiceforge";
+import type { VoiceProfile } from "@/types/news-srshti";
 
 interface Props {
   profiles: VoiceProfile[];

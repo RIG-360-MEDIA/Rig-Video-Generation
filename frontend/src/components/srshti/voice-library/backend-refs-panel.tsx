@@ -30,14 +30,14 @@ import {
   deleteReferenceAudio,
   getReferenceAudioUrl,
   getVoices,
-} from "@/services/voiceforge-client";
+} from "@/services/news-srshti-client";
 import {
   libraryLanguageFor,
   useVoiceLibrary,
   type LibraryLanguage,
 } from "@/lib/voice-library/store";
 import { probeAudioDuration } from "@/lib/voice-library/duration";
-import type { VoiceGender, VoiceProfile } from "@/types/voiceforge";
+import type { VoiceGender, VoiceProfile } from "@/types/news-srshti";
 
 interface ServerRef {
   profileId: string;

@@ -28,9 +28,9 @@ import { cn } from "@/lib/utils";
 import {
   generateSpeech,
   getVoices,
-} from "@/services/voiceforge-client";
+} from "@/services/news-srshti-client";
 import { getEngineDisplay, type Tier } from "@/lib/engine-display";
-import type { VoiceForgeEngine } from "@/types/voiceforge";
+import type { VoiceForgeEngine } from "@/types/news-srshti";
 
 interface EngineCardProps {
   engine: VoiceForgeEngine;

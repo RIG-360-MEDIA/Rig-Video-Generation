@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, Volume2 } from "lucide-react";
-import type { GenerationResult } from "@/types/voiceforge";
+import type { GenerationResult } from "@/types/news-srshti";
 
 interface Props {
   result: GenerationResult;

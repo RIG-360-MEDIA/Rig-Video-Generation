@@ -18,7 +18,7 @@ import type {
   VoiceForgeEngine,
   VoiceForgeHealth,
   VoiceProfile,
-} from "@/types/voiceforge";
+} from "@/types/news-srshti";
 
 // Read NEXT_PUBLIC_NEWSRSHTI_URL first (post-rename name), fall back to
 // NEXT_PUBLIC_VOICEFORGE_URL (legacy). Trailing slash stripped so callers

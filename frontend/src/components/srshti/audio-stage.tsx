@@ -13,7 +13,7 @@ import { Play, Pause, Download, Volume2 } from "lucide-react";
 
 import { OnAirDot } from "./on-air-dot";
 import { LiveWaveform } from "./live-waveform";
-import type { GenerationResult } from "@/types/voiceforge";
+import type { GenerationResult } from "@/types/news-srshti";
 
 interface AudioStageProps {
   result: GenerationResult;

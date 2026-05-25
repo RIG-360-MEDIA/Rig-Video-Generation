@@ -10,7 +10,7 @@ import { Trash } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HistoryItem } from "@/components/voice/history-item";
 import { clearAudioBlobs } from "@/lib/audio-store";
-import type { GenerationHistory } from "@/types/voiceforge";
+import type { GenerationHistory } from "@/types/news-srshti";
 
 const HISTORY_KEY = "voiceforge_history";
 

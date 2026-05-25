@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import type { VoiceLanguage } from "@/types/voiceforge";
+import type { VoiceLanguage } from "@/types/news-srshti";
 
 const LANGUAGES: { value: VoiceLanguage; label: string; native: string }[] = [
   { value: "en", label: "English", native: "English" },

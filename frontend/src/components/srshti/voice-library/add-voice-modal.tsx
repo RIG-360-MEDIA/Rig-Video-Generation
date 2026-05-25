@@ -21,7 +21,7 @@ import { UploadZone } from "@/components/voice/upload-zone";
 import { RecordModal } from "@/components/voice/record-modal";
 import { useVoiceLibrary, type LibraryLanguage } from "@/lib/voice-library/store";
 import { probeAudioDuration } from "@/lib/voice-library/duration";
-import type { VoiceGender } from "@/types/voiceforge";
+import type { VoiceGender } from "@/types/news-srshti";
 import { cn } from "@/lib/utils";
 
 const LANG_OPTS: { id: LibraryLanguage; label: string; native: string }[] = [

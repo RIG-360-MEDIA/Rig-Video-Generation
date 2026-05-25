@@ -10,7 +10,7 @@ import { SettingsDrawer } from "./settings-drawer";
 import { DrawerTabVoices } from "./drawer-tab-voices";
 import { DrawerTabEngines } from "./drawer-tab-engines";
 import { DrawerTabHistory } from "./drawer-tab-history";
-import { VOICEFORGE_BASE } from "@/services/voiceforge-client";
+import { VOICEFORGE_BASE } from "@/services/news-srshti-client";
 
 export function SrshtiDrawer() {
   return (

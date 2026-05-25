@@ -11,8 +11,8 @@ import {
   deleteReferenceAudio,
   getReferenceAudioUrl,
   uploadReferenceAudio,
-} from "@/services/voiceforge-client";
-import type { VoiceProfile } from "@/types/voiceforge";
+} from "@/services/news-srshti-client";
+import type { VoiceProfile } from "@/types/news-srshti";
 
 interface Props {
   profile: VoiceProfile;

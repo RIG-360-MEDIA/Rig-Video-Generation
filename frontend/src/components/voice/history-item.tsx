@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Download, Play, Trash2 } from "lucide-react";
 
 import { getAudioBlob, removeAudioBlob } from "@/lib/audio-store";
-import type { GenerationHistory } from "@/types/voiceforge";
+import type { GenerationHistory } from "@/types/news-srshti";
 
 interface Props {
   item: GenerationHistory;

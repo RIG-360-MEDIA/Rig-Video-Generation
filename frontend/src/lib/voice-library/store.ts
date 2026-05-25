@@ -20,7 +20,7 @@
  */
 
 import { create } from "zustand";
-import type { VoiceGender, VoiceLanguage } from "@/types/voiceforge";
+import type { VoiceGender, VoiceLanguage } from "@/types/news-srshti";
 import { deleteRef, putRef } from "./db";
 
 const STORAGE_KEY = "news-srshti:voice-library:v1";

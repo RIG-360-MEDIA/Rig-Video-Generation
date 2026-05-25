@@ -8,7 +8,7 @@
  */
 
 import { create } from "zustand";
-import type { GenerationResult } from "@/types/voiceforge";
+import type { GenerationResult } from "@/types/news-srshti";
 
 interface AirResultState {
   result: GenerationResult | null;

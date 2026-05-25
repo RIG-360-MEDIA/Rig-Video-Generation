@@ -12,8 +12,8 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EngineCard } from "@/components/voice/engine-card";
-import { getEngines, VOICEFORGE_BASE } from "@/services/voiceforge-client";
-import type { VoiceForgeEngine } from "@/types/voiceforge";
+import { getEngines, VOICEFORGE_BASE } from "@/services/news-srshti-client";
+import type { VoiceForgeEngine } from "@/types/news-srshti";
 
 const PRIMARY = ["fish_s2_pro_v2"];
 const FALLBACK = ["voxtral_tts", "xtts_v2", "edge_tts"];

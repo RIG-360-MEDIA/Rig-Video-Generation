@@ -26,8 +26,8 @@ import {
   parseUnavailableDetail,
   prewarmEngine,
   uploadReferenceAudio,
-} from "@/services/voiceforge-client";
-import type { GenerateUnavailableDetail } from "@/types/voiceforge";
+} from "@/services/news-srshti-client";
+import type { GenerateUnavailableDetail } from "@/types/news-srshti";
 import {
   detectScriptLanguage,
   languageLabel,
@@ -48,7 +48,7 @@ import type {
   GenerationResult,
   VoiceGender,
   VoiceLanguage,
-} from "@/types/voiceforge";
+} from "@/types/news-srshti";
 import { cn } from "@/lib/utils";
 
 const SCRIPT_KEY = "studio:pending-script";
