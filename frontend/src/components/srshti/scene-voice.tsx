@@ -53,6 +53,10 @@ import { cn } from "@/lib/utils";
 
 const SCRIPT_KEY = "studio:pending-script";
 const SCRIPT_LANG_KEY = "studio:pending-script-language";
+// localStorage key intentionally retained as "voiceforge_history" to preserve
+// existing users' saved history across the 2026-05-25 VoiceForge → News
+// Srshti rebrand. Renaming would orphan their browser-stored history.
+// A future migration phase can copy the key over if alignment is desired.
 const HISTORY_KEY = "voiceforge_history";
 
 function pushToHistory(

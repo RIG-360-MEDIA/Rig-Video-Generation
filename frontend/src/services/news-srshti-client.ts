@@ -91,7 +91,7 @@ async function safeFetch(path: string, init: RequestInit = {}): Promise<Response
       body = await r.text().catch(() => null);
     }
     throw new NewsSrshtiError(
-      `VoiceForge ${r.status} ${r.statusText} on ${path}`,
+      `News Srshti ${r.status} ${r.statusText} on ${path}`,
       r.status,
       body,
     );
@@ -151,7 +151,7 @@ async function generateOnce(
         body = await r.text().catch(() => null);
       }
       throw new NewsSrshtiError(
-        `VoiceForge generate failed: ${r.status}`,
+        `News Srshti generate failed: ${r.status}`,
         r.status,
         body,
       );

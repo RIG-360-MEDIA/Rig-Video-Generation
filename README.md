@@ -1,9 +1,9 @@
-# VoiceForge Studio
+# News Srshti
 
 > **Unified AI news production platform.** Type a topic → AI writes a polished
 > broadcast script → AI speaks it in a broadcast-quality anchor voice.
 
-VoiceForge Studio merges two predecessor projects into a single end-to-end
+News Srshti merges two predecessor projects into a single end-to-end
 pipeline:
 
 | Predecessor | Role | Now Lives In |
@@ -23,7 +23,7 @@ The flow is a 2-step wizard:
                   │                                  │
                   └────────── one Next.js app ───────┘
                                     │
-                       calls VoiceForge backend over Tailscale
+                       calls News Srshti backend over Tailscale
                                     │
                                     ▼
                           ┌─────────────────────────┐
@@ -94,13 +94,14 @@ VoiceForgeStudio/
 ### Prerequisites
 - Node.js 18+ (frontend)
 - Python 3.10+ (backend, if running locally — usually you'll just point at TRIJYA-7)
-- A reachable VoiceForge backend (TRIJYA-7 via Tailscale, or local)
+- A reachable News Srshti backend (TRIJYA-7 via Tailscale, or local)
 
 ### 1. Configure
 ```bash
 cd frontend
 cp .env.example .env.local
-# Edit .env.local — set GEMINI_API_KEY, GROQ_API_KEY, NEXT_PUBLIC_VOICEFORGE_URL
+# Edit .env.local — set GEMINI_API_KEY, GROQ_API_KEY, NEXT_PUBLIC_NEWSRSHTI_URL
+# (NEXT_PUBLIC_VOICEFORGE_URL also still works for backward compat — Phase 8 hard-cut pending)
 ```
 
 ### 2. Install + start the frontend
@@ -120,7 +121,7 @@ pip install -r requirements.txt
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-Then point the frontend at it: `NEXT_PUBLIC_VOICEFORGE_URL=http://localhost:8000`.
+Then point the frontend at it: `NEXT_PUBLIC_NEWSRSHTI_URL=http://localhost:8000`.
 
 ---
 
@@ -138,10 +139,10 @@ via Tailscale at `100.92.126.27`).
 
 To redeploy / restart:
 ```powershell
-# On TRIJYA-7
-Start-ScheduledTask -TaskName VoiceForgeBackend
-Start-ScheduledTask -TaskName VoiceForgeVoxtral
-Start-ScheduledTask -TaskName VoiceForgeFish
+# On TRIJYA-7 (tasks renamed VoiceForge* → NewsSrshti* on 2026-05-25)
+Start-ScheduledTask -TaskName NewsSrshtiBackend
+Start-ScheduledTask -TaskName NewsSrshtiVoxtral
+Start-ScheduledTask -TaskName NewsSrshtiFish
 ```
 
 See `docs/CLAUDE.md` for the full setup history and architectural rationale.

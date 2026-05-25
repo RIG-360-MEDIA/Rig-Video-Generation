@@ -81,7 +81,7 @@ _generation_semaphore = asyncio.Semaphore(1)
 
 # ── FastAPI Application ────────────────────────────────────────────────────────
 app = FastAPI(
-    title="VoiceForge",
+    title="News Srshti",
     description=(
         "Broadcast-quality AI TTS platform. "
         "Generates professional voice audio in English, Hindi, and Hinglish "

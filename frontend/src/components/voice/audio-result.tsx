@@ -66,7 +66,7 @@ export function AudioResult({ result }: Props) {
         </div>
         <a
           href={result.blobUrl}
-          download={`voiceforge-${result.voiceProfile}.wav`}
+          download={`news-srshti-${result.voiceProfile}.wav`}
           className="flex items-center gap-1.5 text-xs hover:underline"
           style={{ color: "var(--nf-text-secondary)" }}
         >
