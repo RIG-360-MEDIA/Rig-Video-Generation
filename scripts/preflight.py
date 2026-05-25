@@ -228,9 +228,9 @@ def _check_lifecycle(base_url: str) -> Tuple[str, str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="News Srshti deployment-readiness validator")
-    parser.add_argument("--base-url", default=os.environ.get("VOICEFORGE_BASE_URL",
+    parser.add_argument("--base-url", default=os.environ.get("NEWSRSHTI_BASE_URL",
                                                               "http://localhost:8000"),
-                        help="Backend base URL for live checks (default: $VOICEFORGE_BASE_URL or localhost:8000)")
+                        help="Backend base URL for live checks (default: $NEWSRSHTI_BASE_URL or localhost:8000)")
     parser.add_argument("--skip-frontend", action="store_true",
                         help="Skip Node/tsc checks (useful on hosts without Node.js)")
     parser.add_argument("--quick", action="store_true",

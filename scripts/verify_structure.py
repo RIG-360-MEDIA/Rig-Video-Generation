@@ -12,7 +12,7 @@ import json
 import sys
 
 BASE = os.environ.get(
-    "VOICEFORGE_ROOT",
+    "NEWSRSHTI_ROOT",
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 )
 passed = 0

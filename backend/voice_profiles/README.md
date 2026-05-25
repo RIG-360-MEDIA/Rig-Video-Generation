@@ -37,7 +37,7 @@ language can coexist without backend changes.
 
 3. Drop the reference WAV (10–60 seconds, clean speech) in
    `backend/reference_audio/` matching `reference_audio_filename`.
-4. Restart `VoiceForgeBackend` or call `POST /clone-voice` to trigger a
+4. Restart `NewsSrshtiBackend` or call `POST /clone-voice` to trigger a
    ProfileManager reload.
 
 ---

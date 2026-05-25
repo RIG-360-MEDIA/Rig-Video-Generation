@@ -4,7 +4,7 @@ engine_subprocess.py — Concrete start/stop/health shim for the lifecycle manag
 This is the "real" controller that fulfils :class:`engine_lifecycle.SubprocessController`
 on TRIJYA-7. It only ever acts on processes News Srshti itself owns:
 
-  • Voxtral TTS — Windows Scheduled Task ``VoiceForgeVoxtral``,
+  • Voxtral TTS — Windows Scheduled Task ``NewsSrshtiVoxtral``,
                   WSL2 process matching ``voxtral_server`` or ``vllm.*Voxtral``
                   on localhost:8091.
 
@@ -144,9 +144,12 @@ def _build_specs() -> Dict[EngineType, _EngineSpec]:
             scheduled_task=s.TASK_NAME_FISH_V2 or None,
             start_command=(
                 f"{_wsl_prefix()} bash -lc "
-                f"'nohup {s.FISH_S2PRO_START_SCRIPT} "
-                ">~/.cache/voiceforge/fish_v2.out "
-                "2>~/.cache/voiceforge/fish_v2.err &'"
+                # mkdir -p ensures the cache dir exists before redirect;
+                # robust to fresh deployments where the dir wasn't yet created.
+                "'mkdir -p ~/.cache/news-srshti && "
+                f"nohup {s.FISH_S2PRO_START_SCRIPT} "
+                ">~/.cache/news-srshti/fish_v2.out "
+                "2>~/.cache/news-srshti/fish_v2.err &'"
             ),
             # Specific to the fish-speech S2-Pro API server; doesn't
             # match Fish 1.5 (port 8092) which uses a different binary.

@@ -33,7 +33,7 @@ _SCRIPT_DIR   = Path(__file__).parent
 _PROJECT_ROOT = _SCRIPT_DIR.parent
 _SERVER_DIR   = _PROJECT_ROOT / "server"
 
-BASE_URL = os.environ.get("VOICEFORGE_API_URL", "http://localhost:8000")
+BASE_URL = os.environ.get("NEWSRSHTI_API_URL", "http://localhost:8000")
 
 # ── Import requests ───────────────────────────────────────────────────────────
 try:

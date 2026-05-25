@@ -258,7 +258,7 @@ re-enabled).
 If anything goes wrong after step 5:
 
 1. `ON_DEMAND_LIFECYCLE_ENABLED=false` in `.env`, restart backend.
-2. Re-enable `VoiceForgeVoxtral` and `VoiceForgeFish` Scheduled Tasks.
+2. Re-enable `NewsSrshtiVoxtral` and `NewsSrshtiFish` Scheduled Tasks.
 3. The legacy always-on model is back. The lifecycle code is dormant.
 4. Investigate, fix, repeat from step 5.
 

@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 import sys
 
-BASE_URL = os.environ.get("VOICEFORGE_API_URL", "http://localhost:8000")
+BASE_URL = os.environ.get("NEWSRSHTI_API_URL", "http://localhost:8000")
 
 try:
     import requests

@@ -622,21 +622,21 @@ import requests  # pip install requests
 
 logger = logging.getLogger(__name__)
 
-VOICEFORGE_URL = os.getenv("VOICEFORGE_URL", "http://100.92.126.27:8000")
+NEWSRSHTI_URL = os.getenv("NEWSRSHTI_URL", "http://100.92.126.27:8000")
 GENERATE_TIMEOUT = 120  # seconds — long scripts can take 60+ seconds
 
 
-class VoiceForgeError(Exception):
+class NewsSrshtiError(Exception):
     """Raised when News Srshti returns an error or is unreachable."""
     pass
 
 
-class VoiceForgeUnavailableError(VoiceForgeError):
+class NewsSrshtiUnavailableError(NewsSrshtiError):
     """Raised when News Srshti server is not reachable."""
     pass
 
 
-class VoiceForgeGenerationError(VoiceForgeError):
+class NewsSrshtiGenerationError(NewsSrshtiError):
     """Raised when generation fails (4xx/5xx response)."""
     def __init__(self, message: str, status_code: int):
         super().__init__(message)
@@ -646,7 +646,7 @@ class VoiceForgeGenerationError(VoiceForgeError):
 def check_health(timeout: float = 5.0) -> bool:
     """Return True if News Srshti is reachable and healthy."""
     try:
-        resp = requests.get(f"{VOICEFORGE_URL}/health", timeout=timeout)
+        resp = requests.get(f"{NEWSRSHTI_URL}/health", timeout=timeout)
         return resp.status_code == 200
     except requests.exceptions.RequestException:
         return False
@@ -671,7 +671,7 @@ def generate_audio(
                            anchor_male_hinglish, anchor_female_hinglish
         output_dir:      Directory to save the audio file into.
         output_format:   "wav" (default, lossless) or "mp3".
-        require_cloning: If True, raises VoiceForgeGenerationError (503) instead
+        require_cloning: If True, raises NewsSrshtiGenerationError (503) instead
                          of silently falling back to Edge TTS when no cloning
                          engine is available. Set True for broadcast use.
         filename:        Override the output filename (without extension).
@@ -681,8 +681,8 @@ def generate_audio(
         Absolute path to the saved audio file.
 
     Raises:
-        VoiceForgeUnavailableError: Server not reachable.
-        VoiceForgeGenerationError:  Server returned an error response.
+        NewsSrshtiUnavailableError: Server not reachable.
+        NewsSrshtiGenerationError:  Server returned an error response.
         ValueError:                 text is empty or exceeds 5000 characters.
     """
     # ── Validate inputs ────────────────────────────────────────────────────────
@@ -710,17 +710,17 @@ def generate_audio(
     # ── Call API ───────────────────────────────────────────────────────────────
     try:
         resp = requests.post(
-            f"{VOICEFORGE_URL}/generate",
+            f"{NEWSRSHTI_URL}/generate",
             json=payload,
             timeout=GENERATE_TIMEOUT,
         )
     except requests.exceptions.ConnectionError as exc:
-        raise VoiceForgeUnavailableError(
-            f"Could not connect to News Srshti at {VOICEFORGE_URL}. "
+        raise NewsSrshtiUnavailableError(
+            f"Could not connect to News Srshti at {NEWSRSHTI_URL}. "
             f"Check Tailscale connection and that the backend is running."
         ) from exc
     except requests.exceptions.Timeout:
-        raise VoiceForgeGenerationError(
+        raise NewsSrshtiGenerationError(
             f"News Srshti timed out after {GENERATE_TIMEOUT}s. "
             f"Try a shorter script or check server load.",
             status_code=0,
@@ -738,7 +738,7 @@ def generate_audio(
         except Exception:
             error_detail = resp.text[:200] or f"HTTP {resp.status_code}"
 
-        raise VoiceForgeGenerationError(
+        raise NewsSrshtiGenerationError(
             f"News Srshti returned {resp.status_code}: {error_detail}",
             status_code=resp.status_code,
         )
@@ -1007,11 +1007,11 @@ When running as part of the unified platform, set:
 
 ```bash
 # In the platform's .env or environment:
-VOICEFORGE_URL=http://100.92.126.27:8000
+NEWSRSHTI_URL=http://100.92.126.27:8000
 
 # Or in Python:
 import os
-VOICEFORGE_URL = os.getenv("VOICEFORGE_URL", "http://100.92.126.27:8000")
+NEWSRSHTI_URL = os.getenv("NEWSRSHTI_URL", "http://100.92.126.27:8000")
 ```
 
 This allows the URL to be changed at deployment time without touching code.

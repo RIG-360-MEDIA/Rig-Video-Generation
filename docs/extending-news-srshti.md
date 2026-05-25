@@ -202,7 +202,7 @@ Cerebras all 429, your new provider takes over automatically.
 For a backend TTS model (e.g. Voxtral 4B → Voxtral 7B):
 
 1. Update `VOXTRAL_MODEL=mistralai/Voxtral-7B-TTS-XYZ` in `backend/.env`.
-2. Restart `VoiceForgeBackend` scheduled task.
+2. Restart `NewsSrshtiBackend` scheduled task.
 3. Re-run `python scripts/preflight.py --base-url http://...` to verify.
 
 For a frontend LLM (e.g. `gemini-2.5-flash` → `gemini-3.0-flash`):
@@ -234,7 +234,7 @@ That's it. No other files change.
 
 1. Backend: add `OGG = "ogg"` to `OutputFormat` enum in `base_engine.py`.
 2. Backend: each engine that supports OGG handles it in its `generate()`.
-3. Frontend: add `"ogg"` to the `OutputFormat` union in `voiceforge.ts`.
+3. Frontend: add `"ogg"` to the `OutputFormat` union in `news-srshti.ts`.
 
 WAV is the universal fallback — engines that don't support OGG should
 emit WAV and let the API layer convert if needed.
@@ -269,7 +269,7 @@ You CAN change them, but you have to change both sides in lockstep:
 |---|---|---|
 | Voice profile JSON shape | `backend/voice_profiles/*.json` | `backend/profile_manager.py` |
 | `EngineType` enum values | `backend/engine/base_engine.py` | All engine adapters that key on it |
-| `/generate` request schema | `backend/main.py` `GenerateRequest` | `frontend/src/types/voiceforge.ts` `GenerateRequest` |
+| `/generate` request schema | `backend/main.py` `GenerateRequest` | `frontend/src/types/news-srshti.ts` `GenerateRequest` |
 | `/prewarm` request schema | `backend/main.py` `PrewarmRequest` | `frontend/src/services/news-srshti-client.ts` `prewarmEngine` |
 | Audio response headers (`X-Engine-Used`, `X-Is-Draft`, etc.) | `backend/main.py` `/generate` | `frontend/src/services/news-srshti-client.ts` |
 | Script-language enum | `frontend/src/types/input.types.ts` | `backend/engine/base_engine.py Language` + Pydantic validators |

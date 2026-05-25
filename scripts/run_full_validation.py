@@ -297,7 +297,7 @@ def layer_1_structure() -> LayerResult:
     t0 = time.time()
 
     env = os.environ.copy()
-    env["VOICEFORGE_ROOT"] = str(REPO_ROOT)
+    env["NEWSRSHTI_ROOT"] = str(REPO_ROOT)
     rc, out = _run(
         [sys.executable, str(SCRIPTS_DIR / "verify_structure.py")],
         cwd=REPO_ROOT, env=env, timeout=120,
