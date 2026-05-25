@@ -867,6 +867,46 @@ async def _start_output_cleanup_task() -> None:
     logger.info("Output file cleanup task started (runs every 1 h, removes files >24 h old).")
 
 
+@app.on_event("startup")
+async def _start_cache_cleanup_task() -> None:
+    """Schedule hourly eviction of output_cache files older than the TTL.
+
+    The cache is content-hash-keyed and never overwritten, so without
+    eviction it grows unboundedly. This loop calls
+    ``cache_evict_older_than(OUTPUT_CACHE_TTL_SECONDS)`` once an hour to
+    bound disk usage. Per-file errors are swallowed inside the helper;
+    the loop itself never raises.
+
+    Runs only when OUTPUT_CACHE_ENABLED is True — if the cache is off,
+    there is nothing to evict.
+    """
+    settings = get_settings()
+    if not settings.OUTPUT_CACHE_ENABLED:
+        logger.info("Cache cleanup task: SKIPPED (OUTPUT_CACHE_ENABLED=false).")
+        return
+
+    async def _cache_cleanup_loop() -> None:
+        while True:
+            await asyncio.sleep(3600)  # 1 hour
+            try:
+                from speech_determinism import cache_evict_older_than  # noqa: PLC0415
+                ttl = settings.OUTPUT_CACHE_TTL_SECONDS
+                removed = cache_evict_older_than(ttl)
+                if removed:
+                    logger.info(
+                        "Cache cleanup: evicted %d output_cache files older than %d s",
+                        removed, ttl,
+                    )
+            except Exception as exc:
+                logger.warning("Cache cleanup task error: %s", exc)
+
+    asyncio.create_task(_cache_cleanup_loop())
+    logger.info(
+        "Cache cleanup task started (runs every 1 h, evicts files older than %d s).",
+        settings.OUTPUT_CACHE_TTL_SECONDS,
+    )
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # On-demand engine lifecycle
 # ═══════════════════════════════════════════════════════════════════════════════
