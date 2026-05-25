@@ -11,10 +11,10 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useStudio } from "@/lib/studio-state";
 import {
   getEngines,
-  VOICEFORGE_BASE,
+  NEWS_SRSHTI_BASE,
 } from "@/services/news-srshti-client";
 import { getEngineDisplay } from "@/lib/engine-display";
-import type { VoiceForgeEngine } from "@/types/news-srshti";
+import type { NewsSrshtiEngine } from "@/types/news-srshti";
 
 const POLL_MS = 15_000;
 const ORDER = ["fish_s2_pro_v2", "voxtral_tts", "xtts_v2", "edge_tts"];
@@ -22,7 +22,7 @@ const ORDER = ["fish_s2_pro_v2", "voxtral_tts", "xtts_v2", "edge_tts"];
 export function EnginePulseStrip() {
   const reduceMotion = useReducedMotion();
   const openPanel = useStudio((s) => s.openPanel);
-  const [engines, setEngines] = useState<VoiceForgeEngine[]>([]);
+  const [engines, setEngines] = useState<NewsSrshtiEngine[]>([]);
   const [offline, setOffline] = useState(false);
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export function EnginePulseStrip() {
             style={{ backgroundColor: "currentColor" }}
             aria-hidden="true"
           />
-          Backend offline · <span className="font-mono normal-case">{VOICEFORGE_BASE}</span>
+          Backend offline · <span className="font-mono normal-case">{NEWS_SRSHTI_BASE}</span>
         </span>
       ) : (
         ORDER.map((key) => {

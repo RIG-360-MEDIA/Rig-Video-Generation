@@ -10,7 +10,7 @@ import { SettingsDrawer } from "./settings-drawer";
 import { DrawerTabVoices } from "./drawer-tab-voices";
 import { DrawerTabEngines } from "./drawer-tab-engines";
 import { DrawerTabHistory } from "./drawer-tab-history";
-import { VOICEFORGE_BASE } from "@/services/news-srshti-client";
+import { NEWS_SRSHTI_BASE } from "@/services/news-srshti-client";
 
 export function SrshtiDrawer() {
   return (
@@ -28,7 +28,7 @@ export function SrshtiDrawer() {
           >
             backend ·{" "}
             <span style={{ color: "var(--srshti-pearl)" }}>
-              {VOICEFORGE_BASE}
+              {NEWS_SRSHTI_BASE}
             </span>
           </span>
         </div>

@@ -30,10 +30,10 @@ import {
   getVoices,
 } from "@/services/news-srshti-client";
 import { getEngineDisplay, type Tier } from "@/lib/engine-display";
-import type { VoiceForgeEngine } from "@/types/news-srshti";
+import type { NewsSrshtiEngine } from "@/types/news-srshti";
 
 interface EngineCardProps {
-  engine: VoiceForgeEngine;
+  engine: NewsSrshtiEngine;
   retired?: boolean;
 }
 

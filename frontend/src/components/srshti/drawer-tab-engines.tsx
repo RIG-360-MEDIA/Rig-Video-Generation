@@ -12,15 +12,15 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EngineCard } from "@/components/voice/engine-card";
-import { getEngines, VOICEFORGE_BASE } from "@/services/news-srshti-client";
-import type { VoiceForgeEngine } from "@/types/news-srshti";
+import { getEngines, NEWS_SRSHTI_BASE } from "@/services/news-srshti-client";
+import type { NewsSrshtiEngine } from "@/types/news-srshti";
 
 const PRIMARY = ["fish_s2_pro_v2"];
 const FALLBACK = ["voxtral_tts", "xtts_v2", "edge_tts"];
 const RETIRED = ["fish_s2_pro"];
 
 export function DrawerTabEngines() {
-  const [engines, setEngines] = useState<VoiceForgeEngine[]>([]);
+  const [engines, setEngines] = useState<NewsSrshtiEngine[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -44,7 +44,7 @@ export function DrawerTabEngines() {
 
   const byType = new Map(engines.map((e) => [e.engine_type, e]));
   const get = (keys: string[]) =>
-    keys.map((k) => byType.get(k)).filter(Boolean) as VoiceForgeEngine[];
+    keys.map((k) => byType.get(k)).filter(Boolean) as NewsSrshtiEngine[];
   const availableCount = engines.filter((e) => e.is_available).length;
   const visibleTotal = engines.length - get(RETIRED).length;
 
@@ -190,7 +190,7 @@ export function DrawerTabEngines() {
           className="text-[10px] font-mono pt-2"
           style={{ color: "var(--srshti-ash)" }}
         >
-          backend · <span style={{ color: "var(--srshti-pearl)" }}>{VOICEFORGE_BASE}</span>
+          backend · <span style={{ color: "var(--srshti-pearl)" }}>{NEWS_SRSHTI_BASE}</span>
         </p>
       </section>
     </div>
@@ -207,7 +207,7 @@ function EngineSection({
 }: {
   title: string;
   caption: string;
-  engines: VoiceForgeEngine[];
+  engines: NewsSrshtiEngine[];
   retired?: boolean;
 }) {
   if (engines.length === 0) return null;

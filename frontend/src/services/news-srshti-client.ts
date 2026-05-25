@@ -15,8 +15,8 @@ import type {
   GenerateRequest,
   GenerateUnavailableDetail,
   GenerationResult,
-  VoiceForgeEngine,
-  VoiceForgeHealth,
+  NewsSrshtiEngine,
+  NewsSrshtiHealth,
   VoiceProfile,
 } from "@/types/news-srshti";
 
@@ -28,12 +28,12 @@ const BASE =
     process.env.NEXT_PUBLIC_VOICEFORGE_URL)?.replace(/\/$/, "") ??
   "http://localhost:8000";
 
-export class VoiceForgeError extends Error {
+export class NewsSrshtiError extends Error {
   status: number;
   body: unknown;
   constructor(message: string, status: number, body: unknown) {
     super(message);
-    this.name = "VoiceForgeError";
+    this.name = "NewsSrshtiError";
     this.status = status;
     this.body = body;
   }
@@ -50,7 +50,7 @@ export class VoiceForgeError extends Error {
 export function parseUnavailableDetail(
   err: unknown,
 ): GenerateUnavailableDetail | null {
-  if (!(err instanceof VoiceForgeError)) return null;
+  if (!(err instanceof NewsSrshtiError)) return null;
   if (err.status !== 503) return null;
   // FastAPI wraps the structured detail inside { detail: {...} }
   const body = err.body as { detail?: unknown } | null;
@@ -90,7 +90,7 @@ async function safeFetch(path: string, init: RequestInit = {}): Promise<Response
     } catch {
       body = await r.text().catch(() => null);
     }
-    throw new VoiceForgeError(
+    throw new NewsSrshtiError(
       `VoiceForge ${r.status} ${r.statusText} on ${path}`,
       r.status,
       body,
@@ -99,12 +99,12 @@ async function safeFetch(path: string, init: RequestInit = {}): Promise<Response
   return r;
 }
 
-export async function getHealth(): Promise<VoiceForgeHealth> {
+export async function getHealth(): Promise<NewsSrshtiHealth> {
   const r = await safeFetch("/health");
   return r.json();
 }
 
-export async function getEngines(): Promise<VoiceForgeEngine[]> {
+export async function getEngines(): Promise<NewsSrshtiEngine[]> {
   const r = await safeFetch("/engines");
   return r.json();
 }
@@ -150,7 +150,7 @@ async function generateOnce(
       } catch {
         body = await r.text().catch(() => null);
       }
-      throw new VoiceForgeError(
+      throw new NewsSrshtiError(
         `VoiceForge generate failed: ${r.status}`,
         r.status,
         body,
@@ -204,7 +204,7 @@ export async function generateSpeech(
 
     const elapsedMs = Date.now() - startedAt;
     const status =
-      err instanceof VoiceForgeError ? err.status : 0;
+      err instanceof NewsSrshtiError ? err.status : 0;
     const networkOr5xx = status === 0 || status >= 500;
 
     // Never auto-retry the structured "GPU engines unavailable" 503 — that
@@ -258,7 +258,7 @@ async function uploadOnce(
       } catch {
         body = await r.text().catch(() => null);
       }
-      throw new VoiceForgeError(
+      throw new NewsSrshtiError(
         `Upload failed: ${r.status}`,
         r.status,
         body,
@@ -281,7 +281,7 @@ export async function uploadReferenceAudio(
   try {
     return await uploadOnce(profileId, file, generateSample);
   } catch (err) {
-    const status = err instanceof VoiceForgeError ? err.status : 0;
+    const status = err instanceof NewsSrshtiError ? err.status : 0;
     const retryable = status === 0 || status >= 500;
     if (!retryable) throw err;
     await new Promise((r) => setTimeout(r, UPLOAD_RETRY_AFTER_MS));
@@ -386,4 +386,4 @@ export async function prewarmEngine(
   }
 }
 
-export { BASE as VOICEFORGE_BASE };
+export { BASE as NEWS_SRSHTI_BASE };

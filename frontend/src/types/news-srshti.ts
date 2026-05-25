@@ -7,7 +7,7 @@
 
 export type EngineStatus = "available" | "unavailable" | "not_built" | "error";
 
-export interface VoiceForgeEngine {
+export interface NewsSrshtiEngine {
   engine_type: string;
   status: EngineStatus;
   is_available: boolean;
@@ -102,7 +102,7 @@ export interface GenerationResult {
   language: string;
 }
 
-export interface VoiceForgeHealth {
+export interface NewsSrshtiHealth {
   status: string;
   phase: number;
   uptime_seconds: number;
