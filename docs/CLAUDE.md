@@ -446,8 +446,10 @@ in the office. News Srshti is a GUEST on that machine, not the owner.
 - NEVER `wsl --shutdown`, reboot Windows, or perform any system-wide
   reset. That nukes everyone's in-progress work.
 - NEVER modify, delete, or read files outside our own project trees
-  (`C:\NewsSrshti\` on TRIJYA-7, `C:\Users\ASUS\OneDrive\Desktop\VoiceForgeStudio\`
-  on the dev laptop, `C:\NewsSrshti\logs\` on TRIJYA-7).
+  (`C:\NewsSrshti\` on TRIJYA-7, `C:\Users\ASUS\OneDrive\Desktop\NewsSrshti\`
+  on the dev laptop, `C:\NewsSrshti\logs\` on TRIJYA-7). The laptop
+  folder was renamed from `VoiceForgeStudio\` → `NewsSrshti\` on
+  2026-05-25.
 - NEVER change global system settings, GPU driver settings, or Windows
   Task Scheduler tasks we didn't create. Our scheduled tasks are exactly:
   `NewsSrshtiBackend`, `NewsSrshtiVoxtral`, `NewsSrshtiFish`,
@@ -490,9 +492,10 @@ as ours. Multiple tenants on TRIJYA-7 run Python services with
 similar-looking `uvicorn main:app --host 127.0.0.1 --port 8000`
 invocations. A process is provably ours ONLY when its
 **ExecutablePath** points inside `C:\NewsSrshti\` (TRIJYA-7),
-`C:\Users\ASUS\OneDrive\Desktop\VoiceForgeStudio\` (laptop), or
-`/home/admi/voiceforge_env/` (WSL2 venv — name retained for
-internal-path safety; see 2026-05-25 SESSION LOG entry). Generic paths
+`C:\Users\ASUS\OneDrive\Desktop\NewsSrshti\` (laptop — renamed from
+`VoiceForgeStudio\` on 2026-05-25), or `/home/admi/voiceforge_env/`
+(WSL2 venv — name retained for internal-path safety; see 2026-05-25
+SESSION LOG entry). Generic paths
 like `C:\Program Files\Python311\python.exe` are NOT sufficient — they
 could be anyone's. Verify with `Get-CimInstance Win32_Process -Filter
 'ProcessId=<PID>'` and check `ExecutablePath` before killing.
@@ -1336,12 +1339,14 @@ The orchestrator just calls `/generate` and gets audio.
 
 ### Key File Locations
 
-#### Laptop (C:\Users\ASUS\OneDrive\Desktop\VoiceForgeStudio\)
-The active News Srshti project on the dev laptop. (Legacy standalone
-VoiceForge tree at C:\Users\ASUS\OneDrive\Desktop\VoiceForge\ is unused
-once News Srshti was integrated — see 2026-05-25 SESSION LOG.)
+#### Laptop (C:\Users\ASUS\OneDrive\Desktop\NewsSrshti\)
+The active News Srshti project on the dev laptop, renamed from
+`VoiceForgeStudio\` to `NewsSrshti\` on 2026-05-25 (Phase 7 of the
+rebrand — see SESSION LOG). Legacy standalone VoiceForge tree at
+`C:\Users\ASUS\OneDrive\Desktop\VoiceForge\` is unused once News
+Srshti was integrated.
 ```
-C:\Users\ASUS\OneDrive\Desktop\VoiceForgeStudio\
+C:\Users\ASUS\OneDrive\Desktop\NewsSrshti\
 ├── docs\CLAUDE.md                     ← This file
 ├── start_voiceforge.ps1               ← Laptop startup script (triggers Task Scheduler, opens browser)
 ├── stop_voiceforge.ps1                ← Teardown: pkill uvicorn, remove port proxies, kill node

@@ -41,7 +41,8 @@ The flow is a 2-step wizard:
 ## 📁 Folder layout
 
 ```
-VoiceForgeStudio/
+NewsSrshti/                     ← laptop project folder (renamed from
+│                                  VoiceForgeStudio on 2026-05-25)
 ├── README.md                   ← you are here
 ├── .env.example                ← env template (copy → .env.local in frontend/)
 ├── .gitignore
