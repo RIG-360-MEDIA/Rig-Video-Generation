@@ -1,4 +1,4 @@
-# VoiceForge API Documentation
+# News Srshti API Documentation
 
 > **For:** NewsForge integration and the future AI News Video Generation Platform  
 > **Version:** 2026-05-17 (post-audit)  
@@ -19,7 +19,7 @@
    - [DELETE /voices/{id}/reference-audio](#delete-voicesidreference-audio)
    - [POST /generate-batch](#post-generate-batch)
 3. [Voice Profiles Reference](#3-voice-profiles-reference)
-4. [Integration Example — NewsForge → VoiceForge](#4-integration-example)
+4. [Integration Example — NewsForge → News Srshti](#4-integration-example)
 5. [Error Handling](#5-error-handling)
 6. [Future Integration Notes](#6-future-integration-notes)
 
@@ -27,9 +27,9 @@
 
 ## 1. Overview
 
-### What VoiceForge Does
+### What News Srshti Does
 
-VoiceForge takes a text script and returns a broadcast-quality WAV (or MP3) audio file spoken by a chosen news anchor voice. It runs a multi-engine TTS pipeline — automatically selecting the best available engine for the language and falling back gracefully if a primary engine is unavailable.
+News Srshti takes a text script and returns a broadcast-quality WAV (or MP3) audio file spoken by a chosen news anchor voice. It runs a multi-engine TTS pipeline — automatically selecting the best available engine for the language and falling back gracefully if a primary engine is unavailable.
 
 **Input:**  text script + voice profile ID  
 **Output:** WAV audio file (binary bytes) + metadata headers  
@@ -361,12 +361,12 @@ Content-Type: multipart/form-data
   "success": true,
   "profile_id": "anchor_male_en",
   "reference_audio_saved": true,
-  "reference_audio_path": "C:\\VoiceForge\\server\\reference_audio\\anchor_male_en_reference.wav",
+  "reference_audio_path": "C:\\NewsSrshti\\server\\reference_audio\\anchor_male_en_reference.wav",
   "duration_seconds": 22.6,
   "sample_rate": 22050,
   "warnings": [],
   "sample_generated": true,
-  "sample_audio_path": "C:\\VoiceForge\\server\\output\\anchor_male_en_sample_20260517_143500_b2c3.wav",
+  "sample_audio_path": "C:\\NewsSrshti\\server\\output\\anchor_male_en_sample_20260517_143500_b2c3.wav",
   "sample_engine_used": "edge_tts",
   "message": "Reference audio uploaded and validated for 'Male News Anchor — English'. Duration: 22.6s at 22050 Hz. Sample generated successfully."
 }
@@ -523,7 +523,7 @@ Content-Type: application/json
   "results": [
     {
       "success": true,
-      "audio_path": "C:\\VoiceForge\\server\\output\\anchor_female_en_20260517_143022_a3f1.wav",
+      "audio_path": "C:\\NewsSrshti\\server\\output\\anchor_female_en_20260517_143022_a3f1.wav",
       "duration_seconds": 3.45,
       "engine_used": "fish_s2_pro",
       "voice_profile_id": "anchor_female_en",
@@ -594,12 +594,12 @@ Fish S2 Pro V2 (port 8093) is **STAGED** — code is ready but the backend has n
 
 ## 4. Integration Example
 
-### Complete Python Client — NewsForge → VoiceForge
+### Complete Python Client — NewsForge → News Srshti
 
 ```python
 """
 newsforge_voice_client.py
-Call VoiceForge from NewsForge to generate broadcast audio.
+Call News Srshti from NewsForge to generate broadcast audio.
 
 Usage:
     from newsforge_voice_client import generate_audio
@@ -627,12 +627,12 @@ GENERATE_TIMEOUT = 120  # seconds — long scripts can take 60+ seconds
 
 
 class VoiceForgeError(Exception):
-    """Raised when VoiceForge returns an error or is unreachable."""
+    """Raised when News Srshti returns an error or is unreachable."""
     pass
 
 
 class VoiceForgeUnavailableError(VoiceForgeError):
-    """Raised when VoiceForge server is not reachable."""
+    """Raised when News Srshti server is not reachable."""
     pass
 
 
@@ -644,7 +644,7 @@ class VoiceForgeGenerationError(VoiceForgeError):
 
 
 def check_health(timeout: float = 5.0) -> bool:
-    """Return True if VoiceForge is reachable and healthy."""
+    """Return True if News Srshti is reachable and healthy."""
     try:
         resp = requests.get(f"{VOICEFORGE_URL}/health", timeout=timeout)
         return resp.status_code == 200
@@ -661,7 +661,7 @@ def generate_audio(
     filename: Optional[str] = None,
 ) -> str:
     """
-    Generate broadcast audio via VoiceForge.
+    Generate broadcast audio via News Srshti.
 
     Args:
         text:            The script text to synthesise (max 5000 characters).
@@ -701,7 +701,7 @@ def generate_audio(
     }
 
     logger.info(
-        "VoiceForge generate: profile=%s format=%s text_len=%d require_cloning=%s",
+        "News Srshti generate: profile=%s format=%s text_len=%d require_cloning=%s",
         profile_id, output_format, len(text), require_cloning,
     )
 
@@ -716,12 +716,12 @@ def generate_audio(
         )
     except requests.exceptions.ConnectionError as exc:
         raise VoiceForgeUnavailableError(
-            f"Could not connect to VoiceForge at {VOICEFORGE_URL}. "
+            f"Could not connect to News Srshti at {VOICEFORGE_URL}. "
             f"Check Tailscale connection and that the backend is running."
         ) from exc
     except requests.exceptions.Timeout:
         raise VoiceForgeGenerationError(
-            f"VoiceForge timed out after {GENERATE_TIMEOUT}s. "
+            f"News Srshti timed out after {GENERATE_TIMEOUT}s. "
             f"Try a shorter script or check server load.",
             status_code=0,
         )
@@ -739,7 +739,7 @@ def generate_audio(
             error_detail = resp.text[:200] or f"HTTP {resp.status_code}"
 
         raise VoiceForgeGenerationError(
-            f"VoiceForge returned {resp.status_code}: {error_detail}",
+            f"News Srshti returned {resp.status_code}: {error_detail}",
             status_code=resp.status_code,
         )
 
@@ -752,13 +752,13 @@ def generate_audio(
     elapsed = time.monotonic() - start
 
     logger.info(
-        "VoiceForge response: engine=%s is_draft=%s duration=%.2fs gen_time=%.2fs total=%.2fs",
+        "News Srshti response: engine=%s is_draft=%s duration=%.2fs gen_time=%.2fs total=%.2fs",
         engine_used, is_draft, duration, generation_time, elapsed,
     )
 
     if is_draft:
         logger.warning(
-            "VoiceForge returned DRAFT quality (Edge TTS fallback). "
+            "News Srshti returned DRAFT quality (Edge TTS fallback). "
             "Engine '%s' was unavailable. Audio has no anchor voice identity.",
             engine_used,
         )
@@ -808,7 +808,7 @@ if __name__ == "__main__":
 
     # Check server is up first
     if not check_health():
-        print("ERROR: VoiceForge server is not reachable. Check Tailscale.")
+        print("ERROR: News Srshti server is not reachable. Check Tailscale.")
         raise SystemExit(1)
 
     # English
@@ -949,12 +949,12 @@ if is_draft:
 
 ## 6. Future Integration Notes
 
-### How VoiceForge Becomes a Module
+### How News Srshti Becomes a Module
 
-When the AI News Video Generation Platform is assembled, VoiceForge will be called as one step in a pipeline:
+When the AI News Video Generation Platform is assembled, News Srshti will be called as one step in a pipeline:
 
 ```
-NewsForge   →   VoiceForge   →   Background Module
+NewsForge   →   News Srshti   →   Background Module
 (script)        (audio)          (video assembly)
 ```
 

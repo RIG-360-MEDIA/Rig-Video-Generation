@@ -1,5 +1,5 @@
 /**
- * voiceforge-client.ts
+ * news-srshti-client.ts
  * ────────────────────
  * Typed browser client for the News Srshti FastAPI backend.
  *

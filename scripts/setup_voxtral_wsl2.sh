@@ -1,6 +1,6 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════
-# VoiceForge — Voxtral TTS WSL2 Setup Script
+# News Srshti — Voxtral TTS WSL2 Setup Script
 # ═══════════════════════════════════════════════════════════════
 #
 # Run ONCE inside WSL2 Ubuntu on TRIJYA-7 to install all
@@ -9,10 +9,10 @@
 # Usage:
 #   1. On TRIJYA-7 Windows, open a terminal and type: wsl
 #   2. Inside WSL2, run:
-#        bash /mnt/c/VoiceForge/scripts/setup_voxtral_wsl2.sh
+#        bash /mnt/c/NewsSrshti/scripts/setup_voxtral_wsl2.sh
 #
 # After setup completes, start the server with:
-#   bash /mnt/c/VoiceForge/scripts/start_voxtral.sh
+#   bash /mnt/c/NewsSrshti/scripts/start_voxtral.sh
 #
 # Requirements:
 #   - WSL2 with Ubuntu 22.04+ installed on TRIJYA-7
@@ -25,7 +25,7 @@ set -e  # Exit immediately on any error
 
 echo ""
 echo "╔═══════════════════════════════════════════════════════╗"
-echo "║   VoiceForge — Voxtral TTS WSL2 Setup                 ║"
+echo "║   News Srshti — Voxtral TTS WSL2 Setup                 ║"
 echo "║   Model: mistralai/Voxtral-4B-TTS-2603                ║"
 echo "╚═══════════════════════════════════════════════════════╝"
 echo ""
@@ -171,12 +171,12 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 echo ""
 echo "NEXT STEPS:"
 echo "  1. Start the Voxtral TTS server:"
-echo "       bash /mnt/c/VoiceForge/scripts/start_voxtral.sh"
+echo "       bash /mnt/c/NewsSrshti/scripts/start_voxtral.sh"
 echo ""
 echo "  2. On first run, Voxtral-4B-TTS-2603 (~8GB) will download"
 echo "     from HuggingFace — takes 10-20 minutes on first start."
 echo ""
 echo "  3. Once you see 'Uvicorn running on http://0.0.0.0:8091',"
 echo "     Voxtral is ready. Switch to VOICEFORGE_PHASE=2 and"
-echo "     select Hindi in the VoiceForge frontend."
+echo "     select Hindi in the News Srshti frontend."
 echo ""

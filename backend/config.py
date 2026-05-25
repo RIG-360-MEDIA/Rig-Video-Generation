@@ -1,6 +1,6 @@
 """
 config.py
-VoiceForge — Centralized Configuration
+News Srshti — Centralized Configuration
 
 THE SINGLE FILE where the engine stack is configured.
 Change one environment variable here → entire engine behaviour changes.
@@ -114,7 +114,7 @@ def _env_with_fallback(new_name: str, old_name: str, default: str) -> str:
 
 @dataclass
 class Settings:
-    """All VoiceForge configuration in one place.
+    """All News Srshti configuration in one place.
 
     Every field reads from an environment variable with a safe default.
     To change engine behaviour: set the env var (or update .env).
@@ -353,7 +353,7 @@ class Settings:
     # the controller. None of these names appear literally in code paths
     # — they all flow through these settings.
     # Defaults updated 2026-05-25 to match TRIJYA-7's renamed scheduled
-    # tasks (VoiceForge* → NewsSrshti*, see docs/CLAUDE.md SESSION LOG).
+    # tasks (News Srshti* → NewsSrshti*, see docs/CLAUDE.md SESSION LOG).
     # Each can still be overridden by an env var of the same name.
     TASK_NAME_BACKEND: str = field(
         default_factory=lambda: _str("TASK_NAME_BACKEND", "NewsSrshtiBackend")

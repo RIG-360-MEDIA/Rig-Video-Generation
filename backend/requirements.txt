@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-# VoiceForge — Python Dependencies
+# News Srshti — Python Dependencies
 # Backend: FastAPI on TRIJYA-7 (Windows 11, RTX 4090)
 # ─────────────────────────────────────────────────────────────
 

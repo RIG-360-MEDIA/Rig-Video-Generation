@@ -48,9 +48,9 @@ VoiceForgeStudio/
 │
 ├── frontend/                   ← Next.js 16 app — the only UI
 │   ├── src/app/page.tsx        ← Step 1: NewsForge script generation
-│   ├── src/app/voice/page.tsx  ← Step 2: VoiceForge voice picker + audio
+│   ├── src/app/voice/page.tsx  ← Step 2: News Srshti voice picker + audio
 │   ├── src/services/           ← gemini-client.ts, groq-client.ts,
-│   │                             voiceforge-client.ts, …
+│   │                             news-srshti-client.ts, …
 │   ├── src/components/voice/   ← LanguageSelector, VoiceProfileGrid,
 │   │                             AudioResult
 │   └── package.json
@@ -139,7 +139,7 @@ via Tailscale at `100.92.126.27`).
 
 To redeploy / restart:
 ```powershell
-# On TRIJYA-7 (tasks renamed VoiceForge* → NewsSrshti* on 2026-05-25)
+# On TRIJYA-7 (tasks renamed News Srshti* → NewsSrshti* on 2026-05-25)
 Start-ScheduledTask -TaskName NewsSrshtiBackend
 Start-ScheduledTask -TaskName NewsSrshtiVoxtral
 Start-ScheduledTask -TaskName NewsSrshtiFish

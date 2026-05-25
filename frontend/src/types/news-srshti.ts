@@ -1,8 +1,8 @@
 /**
- * VoiceForge type definitions — mirror the FastAPI Pydantic schemas
+ * News Srshti type definitions — mirror the FastAPI Pydantic schemas
  * served by the TTS backend (typically TRIJYA-7 over Tailscale).
  *
- * Keep in sync with VoiceForge's `server/main.py` and `client/lib/types.ts`.
+ * Keep in sync with News Srshti's `server/main.py` and `client/lib/types.ts`.
  */
 
 export type EngineStatus = "available" | "unavailable" | "not_built" | "error";

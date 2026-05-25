@@ -1,6 +1,6 @@
 """
 fish_engine.py
-VoiceForge — Fish Speech S2 Pro Engine (Phase 2 English Primary)
+News Srshti — Fish Speech S2 Pro Engine (Phase 2 English Primary)
 
 THE ENGLISH CROWN. Fish S2 Pro is the #1 ranked TTS model globally
 on TTS-Arena2, trained on 10M+ hours of audio across 80+ languages.
@@ -26,14 +26,14 @@ THE BROADCAST TAG:
 REQUIREMENTS:
   - WSL2 installed and Ubuntu running on TRIJYA-7
   - fish-speech installed inside WSL2 (run setup_fish_wsl2.sh once)
-  - Fish server started: bash /mnt/c/VoiceForge/scripts/start_fish.sh
+  - Fish server started: bash /mnt/c/NewsSrshti/scripts/start_fish.sh
   - VOICEFORGE_PHASE=2 set in server/.env
 
 TRADE-OFFS:
   + #1 global English TTS quality (TTS-Arena2 ranked)
   + [professional broadcast tone] tag = instant news anchor delivery
   + Zero-shot voice cloning — reference audio passed as base64 JSON
-  + 44.1kHz output — highest sample rate of all VoiceForge engines
+  + 44.1kHz output — highest sample rate of all News Srshti engines
   - Requires WSL2 setup and manual server start
   - ~30s cold start while model loads into VRAM on first request
   - is_draft always False — this is the target quality for English
@@ -90,7 +90,7 @@ class FishEngine(BaseTTSEngine):
 
     To start:
         wsl
-        bash /mnt/c/VoiceForge/scripts/start_fish.sh
+        bash /mnt/c/NewsSrshti/scripts/start_fish.sh
     """
 
     # ── Broadcast tone tag ────────────────────────────────────────────────────
@@ -104,7 +104,7 @@ class FishEngine(BaseTTSEngine):
         return EngineType.FISH_S2_PRO
 
     def get_supported_languages(self) -> List[Language]:
-        # Fish S2 Pro supports 80+ languages — all three VoiceForge languages
+        # Fish S2 Pro supports 80+ languages — all three News Srshti languages
         # English is Tier 1 (primary use case), Hindi is fully supported
         return [Language.ENGLISH, Language.HINDI, Language.HINGLISH]
 
@@ -496,7 +496,7 @@ class FishEngine(BaseTTSEngine):
         except httpx.ConnectError as exc:
             raise EngineGenerationError(
                 f"Could not connect to fish-speech at {url}. "
-                f"Start the server: bash /mnt/c/VoiceForge/scripts/start_fish.sh "
+                f"Start the server: bash /mnt/c/NewsSrshti/scripts/start_fish.sh "
                 f"(run inside WSL2). Error: {exc}"
             ) from exc
         except httpx.TimeoutException as exc:

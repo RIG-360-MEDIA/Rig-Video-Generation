@@ -1,10 +1,10 @@
 """
 verify_structure.py
-VoiceForge P1 — Structure Verification Script
+News Srshti P1 — Structure Verification Script
 
 Run this script after P1 to confirm all folders, files, and content
 are correctly in place. Prints PASS or FAIL for every check.
-Usage: python scripts/verify_structure.py  (from C:\\VoiceForge\\)
+Usage: python scripts/verify_structure.py  (from C:\\NewsSrshti\\)
 """
 
 import os
@@ -69,13 +69,13 @@ def json_has_key(filepath, key):
 
 print()
 print("=" * 60)
-print("  VoiceForge P1 -- Structure Verification")
+print("  News Srshti P1 -- Structure Verification")
 print("=" * 60)
 
 # ── FOLDER CHECKS ─────────────────────────────────────────────
 print()
 print("FOLDER CHECKS:")
-check("C:\\VoiceForge exists", os.path.isdir(BASE))
+check("C:\\NewsSrshti exists", os.path.isdir(BASE))
 check("server\\ exists", os.path.isdir(path("server")))
 check("server\\engine\\ exists", os.path.isdir(path("server", "engine")))
 check("server\\voice_profiles\\ exists", os.path.isdir(path("server", "voice_profiles")))

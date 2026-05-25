@@ -1,6 +1,6 @@
 """
 main.py
-VoiceForge — FastAPI Application
+News Srshti — FastAPI Application
 
 THE FRONT DOOR. Defines the FastAPI app, all API routes, request/response
 models, and error handling. This is the only file the outside world talks to.
@@ -25,7 +25,7 @@ EXTERNAL DEPENDENCIES (all in requirements.txt):
   fastapi, uvicorn, pydantic, aiofiles, python-multipart
 
 TO START:
-  cd C:\\VoiceForge\\server
+  cd C:\\NewsSrshti\\server
   uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 """
 
@@ -403,9 +403,9 @@ def _resolve_output_dir() -> Path:
     """Resolve OUTPUT_DIR to an absolute path regardless of server CWD.
 
     Uses __file__ so the path is always relative to this file's location
-    (C:\\VoiceForge\\server\\), not the working directory uvicorn was started from.
+    (C:\\NewsSrshti\\server\\), not the working directory uvicorn was started from.
     This prevents the 'server/server/output' nested-directory bug that occurs
-    when uvicorn is started from C:\\VoiceForge\\server\\.
+    when uvicorn is started from C:\\NewsSrshti\\server\\.
 
     Resolution order:
       1. Project-root-relative (parent of server/) — handles 'server/output' setting
@@ -416,8 +416,8 @@ def _resolve_output_dir() -> Path:
     """
     s = get_settings()
     dir_setting = s.OUTPUT_DIR           # e.g. "server/output"
-    server_dir  = Path(__file__).parent  # Always C:\VoiceForge\server\
-    project_root = server_dir.parent     # Always C:\VoiceForge\
+    server_dir  = Path(__file__).parent  # Always C:\NewsSrshti\server\
+    project_root = server_dir.parent     # Always C:\NewsSrshti\
 
     # Candidate 1: project-root-relative (most common case for "server/output")
     candidate = (project_root / dir_setting).resolve()

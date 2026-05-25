@@ -9,7 +9,7 @@ Why this exists
   `vllm-omni serve` does not register the Voxtral-TTS model. The bundled
   `online_serving/voxtral_tts/` directory contains only a gradio demo.
 
-  VoiceForge's `voxtral_engine.py` adapter expects an OpenAI-style HTTP API:
+  News Srshti's `voxtral_engine.py` adapter expects an OpenAI-style HTTP API:
       POST /v1/audio/speech
       {"model","input","voice","language","speed","response_format"}
       → audio/wav body

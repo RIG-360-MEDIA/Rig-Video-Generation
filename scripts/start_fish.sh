@@ -1,17 +1,17 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════
-# VoiceForge — Start Fish S2 Pro Server
+# News Srshti — Start Fish S2 Pro Server
 # ═══════════════════════════════════════════════════════════════
 #
 # Starts Fish Speech S2 Pro inside WSL2 on TRIJYA-7.
 # Server listens on port 8092. WSL2 bridges this port to Windows
-# automatically — VoiceForge backend calls http://localhost:8092.
+# automatically — News Srshti backend calls http://localhost:8092.
 #
 # Usage (from inside WSL2 on TRIJYA-7):
-#   bash /mnt/c/VoiceForge/scripts/start_fish.sh
+#   bash /mnt/c/NewsSrshti/scripts/start_fish.sh
 #
 # Background / log to file:
-#   nohup bash /mnt/c/VoiceForge/scripts/start_fish.sh \
+#   nohup bash /mnt/c/NewsSrshti/scripts/start_fish.sh \
 #     > /tmp/fish.log 2>&1 &
 #   tail -f /tmp/fish.log
 #
@@ -31,7 +31,7 @@
 
 echo ""
 echo "╔═══════════════════════════════════════════════════════╗"
-echo "║   VoiceForge — Fish S2 Pro Server                     ║"
+echo "║   News Srshti — Fish S2 Pro Server                     ║"
 echo "║   Model : fishaudio/s2-pro                            ║"
 echo "║   Port  : 8092                                        ║"
 echo "║   VRAM  : ~12GB (RTX 4090 has 24GB — fits)           ║"
@@ -50,14 +50,14 @@ echo ""
 # ── Preflight checks ──────────────────────────────────────────
 if ! python3 -c "import fish_speech" 2>/dev/null; then
     echo "ERROR: fish-speech is not installed in WSL2."
-    echo "Run setup first: bash /mnt/c/VoiceForge/scripts/setup_fish_wsl2.sh"
+    echo "Run setup first: bash /mnt/c/NewsSrshti/scripts/setup_fish_wsl2.sh"
     exit 1
 fi
 
 MODEL_PATH="$HOME/.cache/fish_s2_pro"
 if [ ! -d "$MODEL_PATH" ] || [ -z "$(ls -A "$MODEL_PATH" 2>/dev/null)" ]; then
     echo "ERROR: Fish S2 Pro model not found at $MODEL_PATH"
-    echo "Run setup first: bash /mnt/c/VoiceForge/scripts/setup_fish_wsl2.sh"
+    echo "Run setup first: bash /mnt/c/NewsSrshti/scripts/setup_fish_wsl2.sh"
     exit 1
 fi
 

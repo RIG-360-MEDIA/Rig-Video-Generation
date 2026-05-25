@@ -246,7 +246,7 @@ emit WAV and let the API layer convert if needed.
    handlers as templates — they show the full pattern (validation,
    semaphore, error mapping).
 2. Frontend: add a typed wrapper in
-   `frontend/src/services/voiceforge-client.ts` next to the existing
+   `frontend/src/services/news-srshti-client.ts` next to the existing
    `generateSpeech`, `prewarmEngine`, etc.
 3. Both halves use the same Pydantic / Zod schema shape — keep them in
    sync by hand (or by codegen if you set that up later).
@@ -270,8 +270,8 @@ You CAN change them, but you have to change both sides in lockstep:
 | Voice profile JSON shape | `backend/voice_profiles/*.json` | `backend/profile_manager.py` |
 | `EngineType` enum values | `backend/engine/base_engine.py` | All engine adapters that key on it |
 | `/generate` request schema | `backend/main.py` `GenerateRequest` | `frontend/src/types/voiceforge.ts` `GenerateRequest` |
-| `/prewarm` request schema | `backend/main.py` `PrewarmRequest` | `frontend/src/services/voiceforge-client.ts` `prewarmEngine` |
-| Audio response headers (`X-Engine-Used`, `X-Is-Draft`, etc.) | `backend/main.py` `/generate` | `frontend/src/services/voiceforge-client.ts` |
+| `/prewarm` request schema | `backend/main.py` `PrewarmRequest` | `frontend/src/services/news-srshti-client.ts` `prewarmEngine` |
+| Audio response headers (`X-Engine-Used`, `X-Is-Draft`, etc.) | `backend/main.py` `/generate` | `frontend/src/services/news-srshti-client.ts` |
 | Script-language enum | `frontend/src/types/input.types.ts` | `backend/engine/base_engine.py Language` + Pydantic validators |
 
 Whenever you change a row, update both sides AND add or update a unit

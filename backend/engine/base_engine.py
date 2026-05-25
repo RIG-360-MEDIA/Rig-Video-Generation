@@ -1,6 +1,6 @@
 """
 base_engine.py
-VoiceForge — Abstract TTS Engine Interface
+News Srshti — Abstract TTS Engine Interface
 
 THE LEGO SOCKET. Every TTS engine must implement BaseTTSEngine.
 This file defines the contract. The factory and API layer only ever

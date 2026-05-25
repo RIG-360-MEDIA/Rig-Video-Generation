@@ -1,6 +1,6 @@
 """
 fish_s2pro_engine.py
-VoiceForge — Fish Audio S2 Pro V2 Engine (Phase 2, All Languages)
+News Srshti — Fish Audio S2 Pro V2 Engine (Phase 2, All Languages)
 
 THE UNIVERSAL CLONER. Fish Audio S2 Pro (S2-Pro model, port 8093) handles
 voice cloning AND generation for ALL languages — English, Hindi, Hinglish.
@@ -10,7 +10,7 @@ Key differences from fish_engine.py (Fish 1.5, port 8092):
   - Engine type: FISH_S2_PRO_V2
   - No [professional broadcast tone] tag — S2 Pro achieves broadcast
     naturalness natively via its training on 10M+ hours of audio
-  - Handles all three VoiceForge languages for both cloning and preset
+  - Handles all three News Srshti languages for both cloning and preset
   - Parallel installation — does NOT replace Fish 1.5 on port 8092
 
 HOW IT WORKS:
@@ -129,7 +129,7 @@ class FishS2ProEngine(BaseTTSEngine):
         return EngineType.FISH_S2_PRO_V2
 
     def get_supported_languages(self) -> List[Language]:
-        # S2 Pro supports 80+ languages — all three VoiceForge languages
+        # S2 Pro supports 80+ languages — all three News Srshti languages
         # for both preset generation and zero-shot voice cloning
         return [Language.ENGLISH, Language.HINDI, Language.HINGLISH]
 

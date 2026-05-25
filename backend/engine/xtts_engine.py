@@ -1,6 +1,6 @@
 """
 xtts_engine.py
-VoiceForge — XTTS v2 Engine (Phase 1 Primary + Fallback)
+News Srshti — XTTS v2 Engine (Phase 1 Primary + Fallback)
 
 THE PHASE 1 WORKHORSE. Runs natively on Windows via the Coqui TTS pip package.
 No WSL2 required. Supports English, Hindi, and Hinglish with voice cloning.
@@ -79,7 +79,7 @@ _MODEL_DIR_NAME = "tts_models--multilingual--multi-dataset--xtts_v2"
 class XTTSEngine(BaseTTSEngine):
     """Phase 1 primary TTS engine using Coqui XTTS v2.
 
-    Supports all three VoiceForge languages with voice cloning.
+    Supports all three News Srshti languages with voice cloning.
     The model is loaded once and cached — never reloaded between requests.
 
     Usage (via EngineFactory — never instantiate directly):
@@ -306,7 +306,7 @@ class XTTSEngine(BaseTTSEngine):
         output_path = Path(request.output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Map VoiceForge language → XTTS language code
+        # Map News Srshti language → XTTS language code
         lang_code = _XTTS_LANGUAGE_CODES.get(
             request.voice_profile.language, "en"
         )

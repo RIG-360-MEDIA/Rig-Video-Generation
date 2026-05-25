@@ -1,6 +1,6 @@
 """
 audio_validator.py
-VoiceForge — Reference Audio Validator & Processor
+News Srshti — Reference Audio Validator & Processor
 
 Validates and processes uploaded reference audio files
 before they are saved as voice cloning references.

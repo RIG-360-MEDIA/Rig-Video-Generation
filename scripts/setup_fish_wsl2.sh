@@ -1,6 +1,6 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════
-# VoiceForge — Fish S2 Pro WSL2 Setup Script
+# News Srshti — Fish S2 Pro WSL2 Setup Script
 # ═══════════════════════════════════════════════════════════════
 #
 # Run ONCE inside WSL2 Ubuntu on TRIJYA-7 to install all
@@ -9,10 +9,10 @@
 # Usage:
 #   1. On TRIJYA-7 Windows, open a terminal and type: wsl
 #   2. Inside WSL2, run:
-#        bash /mnt/c/VoiceForge/scripts/setup_fish_wsl2.sh
+#        bash /mnt/c/NewsSrshti/scripts/setup_fish_wsl2.sh
 #
 # After setup completes, start the server with:
-#   bash /mnt/c/VoiceForge/scripts/start_fish.sh
+#   bash /mnt/c/NewsSrshti/scripts/start_fish.sh
 #
 # Prerequisites:
 #   - WSL2 with Ubuntu 22.04+ installed on TRIJYA-7
@@ -32,7 +32,7 @@ set -e  # Exit immediately on any error
 
 echo ""
 echo "╔═══════════════════════════════════════════════════════╗"
-echo "║   VoiceForge — Fish S2 Pro WSL2 Setup                 ║"
+echo "║   News Srshti — Fish S2 Pro WSL2 Setup                 ║"
 echo "║   Model: fishaudio/s2-pro (#1 TTS-Arena2)             ║"
 echo "╚═══════════════════════════════════════════════════════╝"
 echo ""
@@ -159,7 +159,7 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 echo ""
 echo "NEXT STEPS:"
 echo "  1. Start the Fish S2 Pro server:"
-echo "       bash /mnt/c/VoiceForge/scripts/start_fish.sh"
+echo "       bash /mnt/c/NewsSrshti/scripts/start_fish.sh"
 echo ""
 echo "  2. On startup, the model loads into GPU VRAM (~30 seconds)."
 echo "     Wait for: 'Uvicorn running on http://0.0.0.0:8092'"

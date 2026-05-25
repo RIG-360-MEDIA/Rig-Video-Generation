@@ -13,8 +13,7 @@ import { clearAudioBlobs } from "@/lib/audio-store";
 import type { GenerationHistory } from "@/types/news-srshti";
 
 // localStorage key intentionally retained as "voiceforge_history" to preserve
-// existing users' saved history across the 2026-05-25 VoiceForge → News
-// Srshti rebrand. Must match the writer in components/srshti/scene-voice.tsx.
+// existing users' saved history across the 2026-05-25 VoiceForge → News Srshti rebrand. Must match the writer in components/srshti/scene-voice.tsx.
 const HISTORY_KEY = "voiceforge_history";
 
 export function DrawerTabHistory() {

@@ -1,6 +1,6 @@
 """
 run_full_validation.py
-VoiceForge — Extensive End-to-End Validation Orchestrator
+News Srshti — Extensive End-to-End Validation Orchestrator
 
 Runs all 6 validation layers and emits VALIDATION_REPORT.md at repo root.
 
@@ -558,7 +558,7 @@ def layer_6_frontend_e2e() -> LayerResult:
 # ─────────────────────────────────────────────────────────────────────────────
 def write_report(results: List[LayerResult], fingerprint: dict, phase: int) -> None:
     lines: List[str] = []
-    lines.append("# VoiceForge Validation Report")
+    lines.append("# News Srshti Validation Report")
     lines.append("")
     lines.append(f"**Generated:** {_now_iso()}")
     lines.append(f"**Phase detected:** {phase}")
@@ -629,7 +629,7 @@ def write_report(results: List[LayerResult], fingerprint: dict, phase: int) -> N
 # Main
 # ─────────────────────────────────────────────────────────────────────────────
 def main() -> int:
-    parser = argparse.ArgumentParser(description="VoiceForge Extensive Validation")
+    parser = argparse.ArgumentParser(description="News Srshti Extensive Validation")
     parser.add_argument("--skip-e2e",        action="store_true", help="Skip Playwright Layer 6")
     parser.add_argument("--skip-frontend",   action="store_true", help="Skip Layers 3 + 6")
     parser.add_argument("--skip-backend-live", action="store_true", help="Skip Layers 4 + 5 (no server)")
@@ -640,7 +640,7 @@ def main() -> int:
     phase = _detect_phase()
     fp = _env_fingerprint(phase)
 
-    _print_header(f"VoiceForge Extensive Validation — Phase {phase} — {_now_iso()}")
+    _print_header(f"News Srshti Extensive Validation — Phase {phase} — {_now_iso()}")
     print(f"  Repo: {REPO_ROOT}")
     print(f"  Python: {fp['python']}   Node: {fp['node']}   OS: {fp['os']}")
 

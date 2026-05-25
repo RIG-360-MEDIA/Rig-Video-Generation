@@ -1,12 +1,12 @@
 """
 test_phase1_backend.py
-VoiceForge — Phase 1 Backend Integration Test Suite
+News Srshti — Phase 1 Backend Integration Test Suite
 
 Comprehensive integration test of the complete Phase 1 backend.
 All tests hit the LIVE running server via HTTP — no mocking.
 
 Usage:
-    cd C:\\VoiceForge
+    cd C:\\NewsSrshti
     python scripts/test_phase1_backend.py
 
 Requirements:
@@ -358,7 +358,7 @@ def test_category_4():
 
     payload = {
         "text": (
-            "Good evening. This is the VoiceForge Phase 1 integration test. "
+            "Good evening. This is the News Srshti Phase 1 integration test. "
             "All systems are operating normally. English speech generation confirmed."
         ),
         "profile_id": "anchor_male_en",
@@ -461,7 +461,7 @@ def test_category_6():
     _start_category("CATEGORY 6 — Speech Generation: Hinglish")
 
     hinglish_text = (
-        "Breaking news aaj ki. Yeh hai VoiceForge ka "
+        "Breaking news aaj ki. Yeh hai News Srshti ka "
         "professional speech generation platform. Humara "
         "system perfect kaam kar raha hai."
     )
@@ -500,7 +500,7 @@ def test_category_7():
             {"text": "\u0926\u0942\u0938\u0930\u0940 \u0916\u092c\u0930\u0964 "
                      "\u0939\u093f\u0902\u0926\u0940 \u092e\u0947\u0902\u0964",
              "profile_id": "anchor_male_hi", "output_format": "wav"},
-            {"text": "Third item. VoiceForge batch generation confirmed.",
+            {"text": "Third item. News Srshti batch generation confirmed.",
              "profile_id": "anchor_male_en", "output_format": "wav"},
         ]
     }, timeout=180)
@@ -829,7 +829,7 @@ def test_category_10():
 
 def main():
     print("\n" + "=" * 60)
-    print("  VoiceForge Phase 1 Backend Integration Test")
+    print("  News Srshti Phase 1 Backend Integration Test")
     print(f"  Target: {BASE_URL}")
     print(f"  Date:   {time.strftime('%Y-%m-%d %H:%M:%S')}")
     print("=" * 60)
@@ -843,7 +843,7 @@ def main():
     except requests.ConnectionError:
         print(f"\n  ERROR: Cannot connect to {BASE_URL}")
         print("  Start the server first:")
-        print("    cd C:\\VoiceForge\\server")
+        print("    cd C:\\NewsSrshti\\server")
         print("    uvicorn main:app --host 0.0.0.0 --port 8000 --reload")
         sys.exit(1)
 

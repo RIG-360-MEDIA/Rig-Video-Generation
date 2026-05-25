@@ -1,6 +1,6 @@
 """
 voxtral_engine.py
-VoiceForge — Voxtral TTS Engine (Phase 2 Hindi/Hinglish Primary)
+News Srshti — Voxtral TTS Engine (Phase 2 Hindi/Hinglish Primary)
 
 THE HINDI POWERHOUSE. Mistral's Voxtral-4B-TTS-2603 served via vLLM-Omni
 inside WSL2 on TRIJYA-7. Best Hindi quality of any open-source TTS model —
@@ -15,7 +15,7 @@ HOW IT WORKS:
 REQUIREMENTS:
   - WSL2 installed and Ubuntu running on TRIJYA-7
   - vLLM-Omni installed inside WSL2 (run setup_voxtral_wsl2.sh once)
-  - Voxtral server started: bash /mnt/c/VoiceForge/scripts/start_voxtral.sh
+  - Voxtral server started: bash /mnt/c/NewsSrshti/scripts/start_voxtral.sh
   - VOICEFORGE_PHASE=2 set in server/.env
 
 TRADE-OFFS:
@@ -68,7 +68,7 @@ class VoxtralEngine(BaseTTSEngine):
 
     To start:
         wsl
-        bash /mnt/c/VoiceForge/scripts/start_voxtral.sh
+        bash /mnt/c/NewsSrshti/scripts/start_voxtral.sh
     """
 
     # ── Preset voice names understood by vLLM-Omni Voxtral ───────────────────
@@ -308,7 +308,7 @@ class VoxtralEngine(BaseTTSEngine):
         except httpx.ConnectError as exc:
             raise EngineGenerationError(
                 f"Could not connect to vLLM-Omni at {url}. "
-                f"Start the server: bash /mnt/c/VoiceForge/scripts/start_voxtral.sh "
+                f"Start the server: bash /mnt/c/NewsSrshti/scripts/start_voxtral.sh "
                 f"(run inside WSL2). Error: {exc}"
             ) from exc
         except httpx.TimeoutException as exc:

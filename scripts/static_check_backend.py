@@ -1,6 +1,6 @@
 """
 static_check_backend.py
-VoiceForge — Backend Static Validation (Layer 2)
+News Srshti — Backend Static Validation (Layer 2)
 
 Walks server/**/*.py and:
   1. py_compile every file (catches SyntaxError)
@@ -138,7 +138,7 @@ def main() -> int:
     as_json = "--json" in sys.argv
 
     print("\n" + "=" * 60)
-    print("  VoiceForge — Backend Static Check (Layer 2)")
+    print("  News Srshti — Backend Static Check (Layer 2)")
     print(f"  Repo root: {REPO_ROOT}")
     print("=" * 60)
 

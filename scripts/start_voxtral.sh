@@ -1,17 +1,17 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════
-# VoiceForge — Start Voxtral TTS Server
+# News Srshti — Start Voxtral TTS Server
 # ═══════════════════════════════════════════════════════════════
 #
 # Starts Mistral's Voxtral-4B-TTS-2603 via vLLM-Omni inside WSL2.
 # The server listens on port 8091, which WSL2 bridges to Windows
-# automatically — VoiceForge backend calls http://localhost:8091.
+# automatically — News Srshti backend calls http://localhost:8091.
 #
 # Usage (from inside WSL2 on TRIJYA-7):
-#   bash /mnt/c/VoiceForge/scripts/start_voxtral.sh
+#   bash /mnt/c/NewsSrshti/scripts/start_voxtral.sh
 #
 # Or as a background service:
-#   nohup bash /mnt/c/VoiceForge/scripts/start_voxtral.sh \
+#   nohup bash /mnt/c/NewsSrshti/scripts/start_voxtral.sh \
 #     > /tmp/voxtral.log 2>&1 &
 #   tail -f /tmp/voxtral.log
 #
@@ -30,7 +30,7 @@
 
 echo ""
 echo "╔═══════════════════════════════════════════════════════╗"
-echo "║   VoiceForge — Voxtral TTS Server                     ║"
+echo "║   News Srshti — Voxtral TTS Server                     ║"
 echo "║   Model : mistralai/Voxtral-4B-TTS-2603               ║"
 echo "║   Port  : 8091                                        ║"
 echo "║   VRAM  : ~16GB (RTX 4090 has 24GB — fits)           ║"
@@ -51,7 +51,7 @@ echo ""
 # Verify vllm is installed before attempting to serve
 if ! python3 -c "import vllm" 2>/dev/null; then
     echo "ERROR: vLLM is not installed in WSL2."
-    echo "Run setup first: bash /mnt/c/VoiceForge/scripts/setup_voxtral_wsl2.sh"
+    echo "Run setup first: bash /mnt/c/NewsSrshti/scripts/setup_voxtral_wsl2.sh"
     exit 1
 fi
 
@@ -77,7 +77,7 @@ fi
 # Flags explained:
 #   --stage-configs-path  : Voxtral-specific stage configuration for vLLM-Omni
 #   --omni                : Enable Omni multi-modal mode (required for TTS)
-#   --port 8091           : Bind to port 8091 (VOXTRAL_PORT in VoiceForge config)
+#   --port 8091           : Bind to port 8091 (VOXTRAL_PORT in News Srshti config)
 #   --trust-remote-code   : Required for Mistral model custom code
 #   --enforce-eager       : Disable CUDA graph capture (more stable, slightly slower)
 #   --gpu-memory-utilization 0.7 : Use 70% of VRAM (~16.8GB of 24GB)

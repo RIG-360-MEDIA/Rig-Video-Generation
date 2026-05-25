@@ -1,6 +1,6 @@
 """
 edge_engine.py
-VoiceForge — Edge TTS Engine (Emergency Fallback)
+News Srshti — Edge TTS Engine (Emergency Fallback)
 
 THE EMERGENCY FALLBACK. Always available, no GPU needed, no TRIJYA-7 needed.
 Uses Microsoft's Edge TTS cloud API via the edge-tts pip package.

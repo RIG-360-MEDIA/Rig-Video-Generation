@@ -1,6 +1,6 @@
 """
 create_test_reference_audio.py
-VoiceForge — Test Reference Audio Generator
+News Srshti — Test Reference Audio Generator
 
 Creates a test reference audio file using Edge TTS for use in
 testing the voice cloning upload pipeline.
@@ -11,7 +11,7 @@ Generated file:
 
 Usage:
   python scripts/create_test_reference_audio.py
-  (run from C:\\VoiceForge\\ or C:\\VoiceForge\\server\\)
+  (run from C:\\NewsSrshti\\ or C:\\NewsSrshti\\server\\)
 """
 
 from __future__ import annotations

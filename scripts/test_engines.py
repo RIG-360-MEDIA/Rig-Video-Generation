@@ -1,14 +1,14 @@
 """
 test_engines.py
-VoiceForge — Quick Engine Availability Checker
+News Srshti — Quick Engine Availability Checker
 
-Connects to the running VoiceForge server and displays a formatted
+Connects to the running News Srshti server and displays a formatted
 table of all 4 TTS engines, their current availability, cloning
 support, and supported languages.
 
 Usage:
     python scripts/test_engines.py
-    (run from C:\\VoiceForge\\ or C:\\VoiceForge\\server\\)
+    (run from C:\\NewsSrshti\\ or C:\\NewsSrshti\\server\\)
 
 Requirements:
     pip install requests
@@ -60,7 +60,7 @@ def _fmt_langs(langs: list) -> str:
 def main() -> None:
     print()
     print("=" * 60)
-    print("  VoiceForge -- Engine Quick-Check")
+    print("  News Srshti -- Engine Quick-Check")
     print("=" * 60)
 
     # ── 1. Server health check ─────────────────────────────────────────────────
@@ -74,7 +74,7 @@ def main() -> None:
     except requests.ConnectionError:
         print(f"\n  ERROR: Cannot connect to {BASE_URL}")
         print("  Start the server first:")
-        print("    cd C:\\VoiceForge\\server")
+        print("    cd C:\\NewsSrshti\\server")
         print("    uvicorn main:app --host 0.0.0.0 --port 8000 --reload")
         sys.exit(1)
 
@@ -125,7 +125,7 @@ def main() -> None:
         if not xtts_ok:
             print()
             print("  TO ACTIVATE XTTS v2 (broadcast quality voice cloning):")
-            print("    cd C:\\VoiceForge\\server")
+            print("    cd C:\\NewsSrshti\\server")
             print("    python -c \"from TTS.api import TTS; TTS('tts_models/multilingual/multi-dataset/xtts_v2')\"")
     else:
         print("  PHASE 2 ACTIVE -- All 4 engines configured")
@@ -143,7 +143,7 @@ def main() -> None:
     print("                    SGLang in WSL2 on TRIJYA-7 (port 8092)")
     print()
     print("  Run the full integration test suite:")
-    print("    cd C:\\VoiceForge")
+    print("    cd C:\\NewsSrshti")
     print("    python scripts/test_phase1_backend.py")
     print()
 

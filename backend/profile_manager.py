@@ -1,6 +1,6 @@
 """
 profile_manager.py
-VoiceForge — Voice Profile Manager
+News Srshti — Voice Profile Manager
 
 Responsible for:
 - Loading all voice profiles from disk
@@ -14,8 +14,8 @@ main.py imports from here — never the reverse.
 PATH RESOLUTION STRATEGY
 -------------------------
 The VOICE_PROFILES_DIR config value (default: "server/voice_profiles") is
-a path relative to the project root (C:\\VoiceForge\\).  When uvicorn is
-started from C:\\VoiceForge\\server\\ the naïve join `cwd / dir_setting`
+a path relative to the project root (C:\\NewsSrshti\\).  When uvicorn is
+started from C:\\NewsSrshti\\server\\ the naïve join `cwd / dir_setting`
 resolves to the wrong path.  _resolve_profiles_dir() tries three candidates
 in priority order so the module works regardless of which directory the
 server process is started from:
@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 
 
 class ProfileManager:
-    """Manages all voice profiles for VoiceForge.
+    """Manages all voice profiles for News Srshti.
 
     Loads profiles from the voice_profiles directory on construction,
     validates them, and provides typed lookup methods.
