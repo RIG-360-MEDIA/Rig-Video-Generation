@@ -1365,6 +1365,53 @@ could be anyone's. Verify with `Get-CimInstance Win32_Process -Filter
                • All historical SESSION LOG entries (this section and
                  earlier dated docs) — they document state at the time;
                  editing them would falsify the record.
+[2026-05-29] DISASTER EVENT — TRIJYA-7 wiped + Tailscale -> NetBird migration:
+             The shared conference-room server (TRIJYA-7) was wiped during a
+             scheduled downtime (announced 15:52, "wiping started" 17:07). All
+             WSL/Docker files, models, venvs, scheduled tasks, and the server
+             .env were destroyed. Networking is also being replaced: Tailscale
+             is OUT, NetBird is IN (admin Rohan will brief on a call). The old
+             Tailscale IP 100.92.126.27 is dead. Server was already offline
+             ("last seen 53m ago") before this session could pull anything
+             live — no live VRAM read was possible.
+             AUDIT — lost vs safe:
+               SAFE (laptop): all source code (git, 194 files, clean), full
+                 history (new bundle + _rebrand_backup_20260525 bundle), the
+                 entire NewsForge/script-gen layer (laptop-only API keys in
+                 gitignored frontend/.env.local), anchor_male_en_reference.wav,
+                 the TRIJYA-7 .docx usage report. Server .env was RECOVERABLE
+                 from _rebrand_backup_20260525/dotenv.trijya7_pre_phase8.bak.
+               LOST (TRIJYA-7, rebuildable): Fish S2 Pro V2 weights (~9GB),
+                 Voxtral + XTTS model caches, WSL2 venvs, fish-speech source,
+                 6 NewsSrshti* scheduled tasks + bat files, server/.env, and
+                 the on-server rollback backup C:\_rename_backup_20260525.
+               LOST (irreplaceable unless re-recorded): 3 female reference
+                 voices (female_en, female_hi, female_hinglish). male_hi /
+                 male_hinglish were never recorded (no new loss).
+             PREP DONE THIS SESSION (laptop-side, no server needed):
+               * Off-laptop cloud backup:
+                 ...\OneDrive\Desktop\NewsSrshti_RECOVERY_20260529\ — git bundle
+                 (verified complete, incl. tags), anchor_male_en_reference.wav,
+                 test_reference_audio.wav, server.env.RECOVERED, README.
+               * server.env.RECOVERED reconstructed + CORRECTED: snapshot had
+                 FISH_S2PRO_PORT=8092 (RETIRED Fish 1.5); active V2 is 8093.
+                 This misconfig likely caused the Phase-9 smoke test to fall
+                 back to edge_tts. Use 8093 on rebuild.
+               * backend/.env.example refreshed to current Phase-3+ schema
+                 (fish_s2_pro_v2, FISH_S2PRO_*, CORS_ORIGINS, flags; removed
+                 dead FISH_HOST/PORT/MODEL/TIMEOUT).
+               * Fixed real frontend bug: frontend/.env.local set the OLD var
+                 NEXT_PUBLIC_VOICEFORGE_URL, but the rebranded client reads
+                 NEXT_PUBLIC_NEWSRSHTI_URL — configured URL was being ignored.
+                 Renamed it; left a NetBird-IP TODO. Backend has NO hardcoded
+                 IP (localhost + env only) -> NetBird switch is 1 line.
+               * Wrote docs/RECOVERY.md — full ordered rebuild runbook.
+             SINGLE POINT OF FAILURE flagged: repo has NO git remote. Strongly
+               recommend pushing to a private GitHub (secrets are gitignored).
+             STILL TO DO when TRIJYA-7 returns: docs/RECOVERY.md sections 1-5
+               (NetBird networking -> server reinstall -> engines + model
+               re-download -> scheduled tasks -> re-record female voices ->
+               smoke test). Interim: Phase-1 (XTTS+Edge) runs on the laptop.
 ```
 
 ---
